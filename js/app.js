@@ -1,5 +1,5 @@
 /* ===== Router, rendering and events ===== */
-const TITLES = { practice: 'Create Your Own Test', create: 'Create Your Own Test', home: '', about: 'About Us', contact: 'Contact Us', privacy: 'Privacy Policy', terms: 'Terms & Conditions', courses: 'Courses', lectures: 'Video Lectures', materials: 'Study Materials', quizzes: 'Quizzes', tests: 'Online Tests', series: 'Test Series', assignments: 'Assignments', results: 'Results & Performance', login: 'Login / Registration', dashboard: 'My Dashboard', admin: 'Admin Panel' };
+const TITLES = { report: 'My Performance Report', practice: 'Create Your Own Test', create: 'Create Your Own Test', home: '', about: 'About Us', contact: 'Contact Us', privacy: 'Privacy Policy', terms: 'Terms & Conditions', courses: 'Courses', lectures: 'Video Lectures', materials: 'Study Materials', quizzes: 'Quizzes', tests: 'Online Tests', series: 'Test Series', assignments: 'Assignments', results: 'Results & Performance', login: 'Login / Registration', dashboard: 'My Dashboard', admin: 'Admin Panel' };
 function parseRoute() { const raw = decodeURIComponent(location.hash.slice(1)) || 'home'; const i = raw.indexOf('-'); return { raw, base: i < 0 ? raw : raw.slice(0, i), arg: i < 0 ? '' : raw.slice(i + 1) }; }
 const App = {
   lastRoute: null,
@@ -14,6 +14,7 @@ const App = {
       case 'tests': return P.tests(); case 'test': return P.test(a);
       case 'series': return a ? P.seriesDetail(a) : P.series();
       case 'assignments': return P.assignments(); case 'results': return P.results();
+      case 'report': return P.report();
       case 'login': return P.login(); case 'dashboard': return P.dashboard(); case 'admin': return P.admin(a || 'overview');
       case 'guest': return P.guestResult();
       default: return notFound('Page');
@@ -30,6 +31,7 @@ const App = {
     const r = parseRoute(); const app = $('#app');
     const ae = document.activeElement; const fid = ae && ae.id && app.contains(ae) ? ae.id : null; const sel = fid && 'selectionStart' in ae ? [ae.selectionStart, ae.selectionEnd] : null;
     const routeChanged = r.raw !== App.lastRoute;
+    if (routeChanged && r.base !== 'report' && REP.data) { REP.data = null; REP.error = ''; }
     if (routeChanged && QZ.run && (QZ.run.result || !r.raw.startsWith('quiz-' + QZ.run.quizId))) { if (QZ.run.result) QZ.run = null; }
     if (['practice', 'create', 'review', 'dashboard', 'admin'].includes(r.base)) ensureBank();
     let main; try { main = App.page(r); } catch (e) { console.error(e); main = `<div class="container page-body">${emptyState('alert', 'Something went wrong', 'This page could not be displayed. Try refreshing or going back home.', '<a class="btn btn-primary" href="#home">Back to home</a>')}</div>`; }
@@ -107,13 +109,14 @@ const ACT = {
   'a-grade': el => AdminAct.grade(el.dataset.uid, el.dataset.aid), 'a-feature': el => AdminAct.feature(el.dataset.uid, el.dataset.id),
   'a-save-site': () => AdminAct.saveSite(), 'a-save-tax': () => AdminAct.saveTax(),
 };
-Object.assign(ACT, BANK_ACT);
+Object.assign(ACT, BANK_ACT, REP_ACT);
 const FORMS = {
   async register(f) {
     const name = f.name.value.trim(); if (name.length < 2) return toast('Please enter your name.', 'err');
     const btn = f.querySelector('button'); btn.disabled = true;
     try { await updateMyResult(r => { r.name = name; r.cls = f.cls.value; r.goal = f.goal.value; r.joined = r.joined || nowISO(); r.attempts = r.attempts || []; r.enrolled = r.enrolled || []; return r; }); toast('Welcome aboard, ' + name.split(' ')[0] + '!'); location.hash = 'dashboard'; } catch { btn.disabled = false; }
   },
+  ...REP_FORMS,
   async contact(f) {
     const btn = f.querySelector('button'); btn.disabled = true;
     try { await updateMyDoc('feedback', d => { d.name = myResult()?.name || f.name.value.trim(); d.items = (d.items || []).concat([{ id: genId(), kind: 'contact', name: f.name.value.trim(), contact: f.contact.value.trim(), subject: f.subject.value.trim(), text: f.message.value.trim(), at: nowISO() }]).slice(-30); return d; }); f.reset(); toast('Message sent to the teacher. We\'ll get back to you soon.'); } catch { }

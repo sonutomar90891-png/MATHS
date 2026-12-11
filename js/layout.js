@@ -37,7 +37,7 @@ function navHTML(route) {
     <nav><a href="#create-test" class="drawer-cta">${icon('sparkle')} Create Your Own Test</a><a href="#home" class="${base === 'home' ? 'active' : ''}">${icon('home')} Home</a>
     <div class="grp">Learn</div>${NAV.learn.map(([r, ic, t]) => `<a href="#${r}" class="${base === r ? 'active' : ''}">${icon(ic)} ${t}</a>`).join('')}
     <div class="grp">Practice</div>${NAV.practice.map(([r, ic, t]) => `<a href="#${r}" class="${base === r.split('-')[0] ? 'active' : ''}">${icon(ic)} ${t}</a>`).join('')}
-    <div class="grp">More</div><a href="#results">${icon('chart')} Results & Performance</a><a href="#about">${icon('info')} About Us</a><a href="#contact">${icon('mail')} Contact Us</a>
+    <div class="grp">More</div><a href="#report" class="${base === 'report' ? 'active' : ''}">${icon('award')} My Batch Report</a><a href="#results">${icon('chart')} Results & Performance</a><a href="#about">${icon('info')} About Us</a><a href="#contact">${icon('mail')} Contact Us</a>
     <div class="grp">Account</div>${r ? `<a href="#dashboard">${icon('grid')} My Dashboard</a>` : `<a href="#login">${icon('user')} Login / Register</a>`}${S.isAdmin ? `<a href="#admin">${icon('settings')} Admin Panel</a>` : ''}
     </nav></aside>`;
 }
@@ -48,7 +48,7 @@ function footerHTML() {
     <div>${brandHTML()}<p class="mt16" style="max-width:320px">${h(s.mission || 'Structured learning, quality material and honest progress tracking for every student.')}</p>
       <div class="socials">${soc.map(([k, ic]) => `<a href="${h(safeUrl(s[k]))}" target="_blank" rel="noopener" aria-label="${k}">${icon(ic, 18)}</a>`).join('')}${s.whatsapp ? `<a href="https://wa.me/${h(String(s.whatsapp).replace(/\D/g, ''))}" target="_blank" rel="noopener" aria-label="WhatsApp">${icon('wa', 18)}</a>` : ''}</div></div>
     <div><h5>Learn</h5><ul><li><a href="#courses">Courses</a></li><li><a href="#lectures">Video Lectures</a></li><li><a href="#materials">Study Materials</a></li><li><a href="#assignments">Assignments</a></li></ul></div>
-    <div><h5>Practice</h5><ul><li><a href="#quizzes">Quizzes</a></li><li><a href="#create-test">Create Your Own Test</a></li><li><a href="#tests">Online Tests</a></li><li><a href="#series">Test Series</a></li><li><a href="#results">Results</a></li></ul></div>
+    <div><h5>Practice</h5><ul><li><a href="#quizzes">Quizzes</a></li><li><a href="#create-test">Create Your Own Test</a></li><li><a href="#tests">Online Tests</a></li><li><a href="#series">Test Series</a></li><li><a href="#results">Results</a></li><li><a href="#report">My Batch Report</a></li></ul></div>
     <div><h5>Company</h5><ul><li><a href="#about">About Us</a></li><li><a href="#contact">Contact Us</a></li><li><a href="#privacy">Privacy Policy</a></li><li><a href="#terms">Terms & Conditions</a></li></ul></div>
     <div><h5>Get in touch</h5><ul>${s.email ? `<li class="flex">${icon('mail', 16)} ${h(s.email)}</li>` : ''}${s.phone ? `<li class="flex">${icon('phone', 16)} ${h(s.phone)}</li>` : ''}${s.address ? `<li class="flex">${icon('map', 16)} ${h(s.address)}</li>` : ''}</ul></div>
   </div><div class="foot-bottom"><span>© ${new Date().getFullYear()} ${h(s.brand || 'OnlyMaths')}. All rights reserved.</span><span>Made for curious minds.</span></div></div></footer>
