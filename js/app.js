@@ -62,6 +62,7 @@ const App = {
 function setFilter(path, v) { const [a, b] = path.split('.'); F[a][b] = v; }
 async function downloadMaterial(id) {
   const m = byId('materials', id); if (!m) return;
+  if (linkOnly(m)) { toast('This file is on Google Drive — use the “Open in Drive” button.', 'info'); return; }
   const fname = (m.fileName || m.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf');
   let data;
   if (m.assetId) { try { const res = await fetch('/_blob/' + m.assetId); if (!res.ok) throw 0; data = await res.blob(); } catch { toast('Could not fetch the file. Try "Open in new tab" instead.', 'err'); return; } }

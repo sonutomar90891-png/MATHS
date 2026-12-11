@@ -80,11 +80,13 @@ function lectureCard(l) {
     <h4><a href="#lecture-${h(l.id)}">${h(l.title)}</a></h4>
     <div class="meta"><span>${icon('clock', 14)} ${h(l.duration || '—')}</span><span>${icon('cal', 14)} ${fmtDate(l.date)}</span></div></div></article>`;
 }
+const isDrive = u => /(^|\.)google\.com\//.test(String(u || '').replace(/^https:\/\//, ''));
+const linkOnly = m => !!safeUrl(m.linkUrl) && !m.assetId && !m.content;
 function materialCard(m) {
   return `<article class="card hover doc-card">${docIcon(m.type)}<div class="grow"><div class="flex wrap" style="gap:6px">${(m.tags || []).slice(0, 3).map(t => `<span class="badge ${t === 'Important' ? 'b-red' : t === 'Formula Sheet' ? 'b-gold' : t === 'Practice' ? 'b-violet' : 'b-royal'}">${h(t)}</span>`).join('')}</div>
     <h4 class="mt8"><a href="#material-${h(m.id)}">${h(m.title)}</a></h4>
     <div class="meta mt8"><span>${h(m.subject)}</span><span>${h(m.cls || '')}</span><span>${fmtDate(m.date)}</span></div>
-    <div class="acts"><a href="#material-${h(m.id)}" class="btn btn-sm btn-soft">${icon('eye', 15)} View</a><button class="btn btn-sm btn-ghost" data-act="dl-mat" data-id="${h(m.id)}">${icon('download', 15)} Download</button></div></div></article>`;
+    <div class="acts"><a href="#material-${h(m.id)}" class="btn btn-sm btn-soft">${icon('eye', 15)} View</a>${linkOnly(m) ? `<a class="btn btn-sm btn-ghost" href="${h(safeUrl(m.linkUrl))}" target="_blank" rel="noopener">${icon('external', 15)} Open in Drive</a>` : `<button class="btn btn-sm btn-ghost" data-act="dl-mat" data-id="${h(m.id)}">${icon('download', 15)} Download</button>`}</div></div></article>`;
 }
 function quizCard(qz) {
   const att = myAttempts('quiz', qz.id); const best = att.length ? Math.max(...att.map(a => pct(a.score, a.max))) : null;

@@ -13,9 +13,9 @@ const SCHEMAS = {
     ['videoType', 'Video source', 'select', { opts: () => [['none', 'No video yet'], ['youtube', 'YouTube link'], ['upload', 'Upload video file (MP4/WebM, up to 20 MB)'], ['link', 'Secure hosting link (opens in new tab)']] }], ['videoUrl', 'YouTube URL / hosting link', 'text', { ph: 'https://…' }], ['assetId', 'Video file', 'file', { accept: 'video/mp4,video/webm', kind: 'video' }], ['timestamps', 'Timestamps (one per line: 12:30 Topic name)', 'timestamps']]
   },
   materials: {
-    label: 'Study material', icon: 'file', cols: [['title', 'Title'], ['type', 'Type'], ['subject', 'Subject'], ['cls', 'Class'], ['assetId', 'Source', v => v ? 'PDF upload' : 'Written notes']], order: (a, b) => (b.date || '').localeCompare(a.date || ''),
+    label: 'Study material', icon: 'file', cols: [['title', 'Title'], ['type', 'Type'], ['subject', 'Subject'], ['cls', 'Class'], ['id', 'Source', id => { const m = byId('materials', id) || {}; return m.assetId ? 'PDF upload' : m.linkUrl ? 'Drive link' : 'Written notes'; }]], order: (a, b) => (b.date || '').localeCompare(a.date || ''),
     fields: [['title', 'Title', 'text', { req: 1 }], ['type', 'Type', 'select', { opts: () => ['Notes', 'Handout', 'Formula Sheet', 'Worksheet'] }], ['cls', 'Class', 'select', { opts: clsOpts }], ['subject', 'Subject', 'select', { opts: subjOpts }], ['chapter', 'Chapter', 'text', { list: chapOpts }], ['topic', 'Topic', 'text'], ['courseId', 'Course (optional)', 'select', { opts: () => [['', '— any —'], ...S.data.courses.map(c => [c.id, c.title])] }], ['tags', 'Tags', 'tags', { opts: ['Important', 'Revision', 'Practice', 'Formula Sheet'] }], ['date', 'Upload date', 'datetime', { def: nowISO }],
-    ['assetId', 'PDF file (preview & download)', 'file', { accept: 'application/pdf', kind: 'pdf' }], ['content', 'Or write notes here (Markdown: # heading, - bullet, > highlight, **bold**) — turned into a PDF on download', 'textarea', { rows: 12 }], ['pages', 'Pages (for written notes)', 'number', { def: () => 1 }]]
+    ['linkUrl', 'Google Drive link (or any https link) — use this OR upload a PDF below', 'text', { ph: 'https://drive.google.com/file/d/…' }], ['assetId', 'PDF file (preview & download)', 'file', { accept: 'application/pdf', kind: 'pdf' }], ['content', 'Or write notes here (Markdown: # heading, - bullet, > highlight, **bold**) — turned into a PDF on download', 'textarea', { rows: 12 }], ['pages', 'Pages (for written notes)', 'number', { def: () => 1 }]]
   },
   quizzes: {
     label: 'Quiz', icon: 'quiz', cols: [['title', 'Title'], ['kind', 'Type'], ['subject', 'Subject'], ['difficulty', 'Difficulty'], ['questions', 'Questions', v => (v || []).length]], order: (a, b) => (b.date || '').localeCompare(a.date || ''), questions: true,
@@ -89,7 +89,7 @@ function openEditor(col, id) {
     const btn = e.currentTarget;
     try {
       const data = readFields(sc.fields, form, cur || {});
-      if (col === 'materials') { data.fileName = cur.fileName || ''; data.size = cur.size || 0; if (!data.assetId && !data.content) throw new Error('Upload a PDF or write the notes content.'); }
+      if (col === 'materials') { data.fileName = cur.fileName || ''; data.size = cur.size || 0; if (data.linkUrl && !safeUrl(data.linkUrl)) throw new Error('The link must start with https://'); if (!data.assetId && !data.content && !data.linkUrl) throw new Error('Add a Google Drive link, upload a PDF, or write the notes.'); }
       if (col === 'lectures' && data.videoType === 'youtube' && !ytId(data.videoUrl)) throw new Error('That doesn\'t look like a YouTube link.');
       if (col === 'lectures' && data.videoType === 'link' && !safeUrl(data.videoUrl)) throw new Error('Hosting links must start with https://');
       if (col === 'lectures' && data.videoType === 'upload' && !data.assetId) throw new Error('Upload the video file first.');
