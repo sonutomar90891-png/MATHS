@@ -825,3 +825,17 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
   .exam-foot .grp{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
   .exam-foot .btn{justify-content:center;padding:11px 6px;font-size:13px;white-space:nowrap}
 }
+
+/* part test syllabus */
+.syl-sec{margin:34px 0}
+.syl-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-items:start}
+.syl-item{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:0 18px}
+.syl-item summary{display:flex;align-items:center;gap:10px;cursor:pointer;padding:14px 0;list-style:none;font-size:15px}
+.syl-item summary::-webkit-details-marker{display:none}
+.syl-item summary::after{content:"+";margin-left:auto;font-weight:700;color:var(--muted);font-size:18px}
+.syl-item[open] summary::after{content:"–"}
+.syl-grid{display:grid;gap:12px;padding:0 0 16px}
+.syl-grid small{display:block;font-weight:700;color:var(--royal-500,#2f55d4);font-size:12px;margin-bottom:2px}
+.syl-grid span,.syl-rev{font-size:14px;line-height:1.5;color:var(--text)}
+.syl-rev{margin:0 0 16px}
+@media (max-width:900px){.syl-list{grid-template-columns:1fr}}

@@ -2,6 +2,27 @@
 const QZ = { run: null };
 const EX = { run: null };
 const KEYS = 'ABCDEFGH';
+/* Part Test syllabus (chapters covered by each part test) */
+const PART_SYLLABUS = [
+  ['Units & Dimensions · Maths in Physics · Motion 1D · Motion 2D', 'Some Basic Concepts · Structure of Atom', 'Basic of Maths · Quadratic Equations · Sequences & Series'],
+  ['Laws of Motion · Work Power Energy', 'Solutions · Electrochemistry · Chemical Kinetics', 'Trigonometric Functions · Trigonometric Equations'],
+  ['COM & Collision · Rotational Motion', 'Chemical Equilibrium · Ionic Equilibrium', 'Permutation & Combination · Binomial Theorem'],
+  ['All chapters till Part Test 3 · Previous year questions — JEE Main prep check'],
+  ['Atomic Physics · Dual Nature · Nuclear Physics', 'Redox Reactions · Thermodynamics (Chemistry)', 'Straight Lines · Circle'],
+  ['Kinetic Theory of Gases · Thermal Properties · Thermodynamics', 'Periodicity · Chemical Bonding', 'Parabola · Ellipse · Hyperbola'],
+  ['Mechanical Properties of Fluids · Mechanical Properties of Solids · Oscillations', 'IUPAC Nomenclature · GOC · Isomerism', 'Matrices · Determinants'],
+  ['All chapters from Part Test 5 to 7 · Previous year questions — JEE Main prep check'],
+  ['Electrostatics · Gravitation', 'Hydrocarbons · Haloalkanes & Haloarenes', 'Sets & Relations · Functions · Inverse Trigonometry'],
+  ['Capacitance · Current Electricity', 'Alcohols, Phenols & Ethers · Aldehydes & Ketones', 'Limits · Continuity & Differentiability · Application of Derivatives'],
+  ['All chapters of Part Test 9 & 10 · Previous year questions — JEE Main prep check'],
+  ['Magnetic Effects of Current · Magnetic Properties of Matter', 'Carboxylic Acid Derivatives · Amines', 'Indefinite Integration · Definite Integration'],
+  ['EM Induction · Alternating Current', 'Biomolecules · Coordination Compounds', 'Area Under Curves · Differential Equations'],
+  ['All chapters of Part Test 12 & 13 · Previous year questions — JEE Main prep check'],
+  ['Wave Optics · Ray Optics', 'd & f Block · p Block · Practical Chemistry', '3D Geometry · Vector Algebra'],
+  ['Waves & Sound · EM Waves · Semiconductors', 'General Organic Chemistry · Hydrocarbons', 'Complex Numbers · Probability · Statistics']
+];
+const partSyllabus = () => `<section class="syl-sec"><div class="flex between wrap mb16"><h3 class="flex">${icon('book', 20)} Part Test syllabus <span class="badge">${PART_SYLLABUS.length} tests</span></h3><span class="muted small">JEE Main · chapters covered in each part test</span></div><div class="syl-list">${PART_SYLLABUS.map((r, i) => `<details class="syl-item" ${i === 0 ? 'open' : ''}><summary><b>Part Test ${i + 1}</b>${r.length === 1 ? '<span class="badge b-violet">Revision</span>' : ''}</summary>${r.length === 1 ? `<p class="syl-rev">${h(r[0])}</p>` : `<div class="syl-grid">${['Physics', 'Chemistry', 'Mathematics'].map((n, k) => `<div><small>${n}</small><span>${h(r[k])}</span></div>`).join('')}</div>`}</details>`).join('')}</div></section>`;
+
 const TEST_CATS = [
   { k: 'JEE Main', slug: 'jee-main', ic: 'target', d: 'Full-length and subject mocks in the NTA JEE Main pattern.' },
   { k: 'JEE Advanced', slug: 'jee-advanced', ic: 'trophy', d: 'Advanced-level papers with multi-correct and tougher problems.' },
@@ -141,7 +162,7 @@ Object.assign(Pages, {
     if (cat) {
       const ts = inCat(cat.k); const groups = { active: [], upcoming: [], completed: [] }; ts.forEach(t => groups[testStatus(t)].push(t));
       const sec = (k, title, ic) => groups[k].length ? `<h3 class="mt32 mb16 flex">${icon(ic, 20)} ${title} <span class="badge">${groups[k].length}</span></h3><div class="grid g3">${groups[k].map(testCard).join('')}</div>` : '';
-      body = ts.length ? sec('active', 'Live tests', 'zap') + sec('upcoming', 'Upcoming tests', 'clock') + sec('completed', 'Completed tests', 'checkc') : emptyState(cat.ic, `No ${cat.k.replace(/ Test$/, '')} tests yet`, 'Tests your teacher adds to this section will appear here.', '<a class="btn btn-ghost" href="#tests">See all sections</a>');
+      body = (cat.slug === 'part-test' ? partSyllabus() : '') + (ts.length ? sec('active', 'Live tests', 'zap') + sec('upcoming', 'Upcoming tests', 'clock') + sec('completed', 'Completed tests', 'checkc') : emptyState(cat.ic, `No ${cat.k.replace(/ Test$/, '')} tests yet`, 'Tests your teacher adds to this section will appear here.', '<a class="btn btn-ghost" href="#tests">See all sections</a>'));
     } else {
       body = TEST_CATS.map(c => { const ts = inCat(c.k); return `<section class="cat-sec"><div class="flex between wrap mb16"><h3 class="flex">${icon(c.ic, 20)} ${h(c.k)} <span class="badge">${ts.length}</span></h3>${ts.length > 3 ? `<a class="link small" href="#tests-${c.slug}">View all ${ts.length} ${icon('arrow', 13)}</a>` : ''}</div>${ts.length ? `<div class="grid g3">${ts.slice(0, 3).map(testCard).join('')}</div>` : `<p class="muted cat-empty">No ${h(c.k.replace(/ Test$/, ''))} tests yet.</p>`}</section>`; }).join('');
     }
