@@ -2,6 +2,21 @@
 const QZ = { run: null };
 const EX = { run: null };
 const KEYS = 'ABCDEFGH';
+const TEST_CATS = [
+  { k: 'JEE Main', slug: 'jee-main', ic: 'target', d: 'Full-length and subject mocks in the NTA JEE Main pattern.' },
+  { k: 'JEE Advanced', slug: 'jee-advanced', ic: 'trophy', d: 'Advanced-level papers with multi-correct and tougher problems.' },
+  { k: 'MHT CET', slug: 'mht-cet', ic: 'award', d: 'MHT CET pattern tests for Maharashtra engineering admissions.' },
+  { k: 'Part Test', slug: 'part-test', ic: 'layers', d: 'Tests on a part of the syllabus — a unit or a group of chapters.' },
+  { k: 'Chapter-wise Test', slug: 'chapter-wise', ic: 'book', d: 'One chapter at a time, to check it right after you finish it.' },
+];
+/* a test's section: its saved category, else a guess from its title, exam and series */
+function testCat(t) {
+  if (TEST_CATS.some(c => c.k === t.category)) return t.category;
+  const sr = byId('series', t.seriesId); const s = [t.title, t.exam, sr && sr.title, sr && sr.exam].join(' ');
+  return /advanced|\badv\b/i.test(s) ? 'JEE Advanced' : /mht|cet/i.test(s) ? 'MHT CET' : /chapter/i.test(s) ? 'Chapter-wise Test' : /jee|main/i.test(s) ? 'JEE Main' : 'Part Test';
+}
+const catBySlug = sl => TEST_CATS.find(c => c.slug === sl);
+const catBadge = t => `<span class="badge b-gold">${h(testCat(t))}</span>`;
 const isCorrect = (q, sel) => { const a = (q.answer || []).slice().sort().join(','), b = (sel || []).slice().sort().join(','); return !!b && a === b; };
 function evaluate(questions, answers, mc = 1, mw = 0) {
   let correct = 0, wrong = 0, skipped = 0;
@@ -100,13 +115,22 @@ Object.assign(Pages, {
     return pageHead('Review: ' + a.title, fmtDT(a.at), [['Results', 'results'], ['Review']]) + `<div class="container page-body"><div class="quiz-shell">${resultHero(a, 'Score', extra)}<h3 class="mt32">Detailed solutions</h3>${reviewList(qs, a.answers || {}, a.kind, a.refId)}</div></div>`;
   },
 
-  tests() {
-    const groups = { active: [], upcoming: [], completed: [] };
-    S.data.tests.forEach(t => groups[testStatus(t)].push(t));
-    groups.upcoming.sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-    const sec = (k, title, ic) => `<h3 class="mt32 mb16 flex">${icon(ic, 20)} ${title} <span class="badge">${groups[k].length}</span></h3>${groups[k].length ? `<div class="grid g3">${groups[k].map(testCard).join('')}</div>` : `<p class="muted">No ${k} tests right now.</p>`}`;
-    return pageHead('Online Tests', 'Exam-grade timed tests with a question palette, mark-for-review, negative marking and instant results.', [['Online Tests']]) + `<div class="container page-body">${regNotice()}${createBanner()}
-      ${!ready('tests') ? skeletonGrid(3) : S.data.tests.length ? sec('active', 'Live tests', 'zap') + sec('upcoming', 'Upcoming tests', 'clock') + sec('completed', 'Completed tests', 'checkc') : emptyState('test', 'No tests yet', 'Tests created by the teacher will appear here.')}</div>`;
+  tests(arg) {
+    const cat = catBySlug(arg);
+    const head = pageHead(cat ? cat.k : 'Online Tests', cat ? cat.d : 'Exam-grade timed tests with a question palette, mark-for-review, negative marking and instant results.', cat ? [['Online Tests', 'tests'], [cat.k]] : [['Online Tests']]);
+    if (!ready('tests')) return head + `<div class="container page-body">${skeletonGrid(3)}</div>`;
+    const rank = { active: 0, upcoming: 1, completed: 2 };
+    const inCat = k => S.data.tests.filter(t => testCat(t) === k).sort((a, b) => rank[testStatus(a)] - rank[testStatus(b)] || (testStatus(a) === 'completed' ? (b.end || '').localeCompare(a.end || '') : (a.start || '').localeCompare(b.start || '')));
+    const strip = `<div class="cat-strip">${TEST_CATS.map(c => { const ts = inCat(c.k); const live = ts.filter(t => testStatus(t) === 'active').length; return `<a href="#tests-${c.slug}" class="cat-card ${cat && cat.k === c.k ? 'on' : ''}" ${cat && cat.k === c.k ? 'aria-current="page"' : ''}><span class="ic">${icon(c.ic, 20)}</span><b>${h(c.k)}</b><span class="muted small">${ts.length} test${ts.length === 1 ? '' : 's'}${live ? ` · <em>${live} live</em>` : ''}</span></a>`; }).join('')}</div>`;
+    let body;
+    if (cat) {
+      const ts = inCat(cat.k); const groups = { active: [], upcoming: [], completed: [] }; ts.forEach(t => groups[testStatus(t)].push(t));
+      const sec = (k, title, ic) => groups[k].length ? `<h3 class="mt32 mb16 flex">${icon(ic, 20)} ${title} <span class="badge">${groups[k].length}</span></h3><div class="grid g3">${groups[k].map(testCard).join('')}</div>` : '';
+      body = ts.length ? sec('active', 'Live tests', 'zap') + sec('upcoming', 'Upcoming tests', 'clock') + sec('completed', 'Completed tests', 'checkc') : emptyState(cat.ic, `No ${cat.k.replace(/ Test$/, '')} tests yet`, 'Tests your teacher adds to this section will appear here.', '<a class="btn btn-ghost" href="#tests">See all sections</a>');
+    } else {
+      body = TEST_CATS.map(c => { const ts = inCat(c.k); return `<section class="cat-sec"><div class="flex between wrap mb16"><h3 class="flex">${icon(c.ic, 20)} ${h(c.k)} <span class="badge">${ts.length}</span></h3>${ts.length > 3 ? `<a class="link small" href="#tests-${c.slug}">View all ${ts.length} ${icon('arrow', 13)}</a>` : ''}</div>${ts.length ? `<div class="grid g3">${ts.slice(0, 3).map(testCard).join('')}</div>` : `<p class="muted cat-empty">No ${h(c.k.replace(/ Test$/, ''))} tests yet.</p>`}</section>`; }).join('');
+    }
+    return head + `<div class="container page-body">${regNotice()}${createBanner()}${strip}${body}</div>`;
   },
 
   test(id) {
@@ -115,8 +139,9 @@ Object.assign(Pages, {
     const ranked = mine.find(a => !a.practice); const rk = rankFor(id, S.uid);
     const mc = +t.markCorrect || 4, mw = +t.markWrong || 0, n = (t.questions || []).length;
     const canStart = n && (st === 'active' ? !ranked : st === 'completed');
-    return pageHead(t.title, sr ? sr.title : '', [['Online Tests', 'tests'], ...(sr ? [[sr.title, 'series-' + sr.id]] : []), [t.title]]) + `<div class="container page-body">${regNotice()}<div class="lec-layout"><div>
-      <div class="card card-pad" style="padding:30px"><div class="flex wrap">${statusBadge(st)}${subjBadge(t.subject)}</div><h2 class="mt16" style="font-size:26px">${h(t.title)}</h2>
+    const tc = TEST_CATS.find(c => c.k === testCat(t));
+    return pageHead(t.title, sr ? sr.title : '', [['Online Tests', 'tests'], [tc.k, 'tests-' + tc.slug], ...(sr ? [[sr.title, 'series-' + sr.id]] : []), [t.title]]) + `<div class="container page-body">${regNotice()}<div class="lec-layout"><div>
+      <div class="card card-pad" style="padding:30px"><div class="flex wrap">${statusBadge(st)}${catBadge(t)}${subjBadge(t.subject)}</div><h2 class="mt16" style="font-size:26px">${h(t.title)}</h2>
         <div class="kpis mt24"><div class="kpi"><b>${n}</b><span>Questions</span></div><div class="kpi"><b>${h(t.duration)} min</b><span>Duration</span></div><div class="kpi"><b>${n * mc}</b><span>Total marks</span></div><div class="kpi"><b>+${mc} / −${mw}</b><span>Marking</span></div></div>
         <div class="grid g2 mt24" style="gap:12px"><div class="kpi"><span>Opens</span><b style="font-size:15px">${fmtDT(t.start)}</b></div><div class="kpi"><span>Closes</span><b style="font-size:15px">${fmtDT(t.end)}</b></div></div>
         <h3 class="mt32 mb16" style="font-size:17px">Instructions</h3><div class="prose" style="font-size:14.5px">${String(t.instructions || '').split('\n').filter(Boolean).map(l => `<p class="flex" style="align-items:flex-start;gap:10px">${icon('checkc', 16, 'style="margin-top:4px;color:var(--royal)"')}<span>${h(l)}</span></p>`).join('')}</div>
@@ -189,7 +214,7 @@ function overallBoard() {
 }
 function testCard(t) {
   const st = testStatus(t); const mine = myAttempts('test', t.id); const sr = byId('series', t.seriesId);
-  return `<article class="card hover quiz-card"><div class="flex between">${statusBadge(st)}${subjBadge(t.subject)}</div><h4>${h(t.title)}</h4><p class="muted small">${h(sr ? sr.title : 'Standalone test')}</p>
+  return `<article class="card hover quiz-card"><div class="flex between">${statusBadge(st)}${subjBadge(t.subject)}</div><h4>${h(t.title)}</h4><p class="muted small">${h(testCat(t))}${sr ? ' · ' + h(sr.title) : ''}</p>
     <div class="qstats"><div><b>${(t.questions || []).length}</b><span>Questions</span></div><div><b>${h(t.duration)}m</b><span>Duration</span></div><div><b>${mine.length ? mine[0].score : '—'}</b><span>Your score</span></div></div>
     <p class="small muted">${st === 'upcoming' ? 'Opens ' + fmtDT(t.start) : st === 'active' ? 'Closes ' + fmtDT(t.end) : 'Closed on ' + fmtDate(t.end)}</p>
     <a href="#test-${h(t.id)}" class="btn ${st === 'active' && !mine.length ? 'btn-gold' : 'btn-soft'} btn-block">${st === 'active' && !mine.length ? 'Start test' : mine.length ? 'View result' : 'View details'} ${icon('arrow', 15)}</a></article>`;

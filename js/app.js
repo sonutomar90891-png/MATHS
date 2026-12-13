@@ -11,7 +11,7 @@ const App = {
       case 'lectures': return P.lectures(); case 'lecture': return P.lecture(a);
       case 'materials': return P.materials(); case 'material': return P.material(a);
       case 'quizzes': return P.quizzes(); case 'practice': case 'create': return P.practice(); case 'quiz': return P.quiz(a); case 'review': return P.review(a);
-      case 'tests': return P.tests(); case 'test': return P.test(a);
+      case 'tests': return P.tests(a); case 'test': return P.test(a);
       case 'series': return a ? P.seriesDetail(a) : P.series();
       case 'assignments': return P.assignments(); case 'results': return P.results();
       case 'report': return P.report();
@@ -22,6 +22,7 @@ const App = {
   },
   title(r) {
     const s = site(); const brand = s.brand || 'OnlyMaths';
+    if (r.base === 'tests' && catBySlug(r.arg)) return `${catBySlug(r.arg).k} Tests | ${brand}`;
     const item = { course: 'courses', lecture: 'lectures', material: 'materials', quiz: 'quizzes', test: 'tests', series: 'series' }[r.base];
     const doc = item && r.arg ? byId(item, r.arg) : null;
     const t = doc ? doc.title : TITLES[r.base];
