@@ -17,6 +17,7 @@ const App = {
       case 'report': return P.report();
       case 'login': return P.login(); case 'dashboard': return P.dashboard(); case 'admin': return P.admin(a || 'overview');
       case 'guest': return P.guestResult();
+      case 'analysis': return P.analysis(a);
       default: return notFound('Page');
     }
   },
@@ -34,7 +35,7 @@ const App = {
     const routeChanged = r.raw !== App.lastRoute;
     if (routeChanged && r.base !== 'report' && REP.data) { REP.data = null; REP.error = ''; }
     if (routeChanged && QZ.run && (QZ.run.result || !r.raw.startsWith('quiz-' + QZ.run.quizId))) { if (QZ.run.result) QZ.run = null; }
-    if (['practice', 'create', 'review', 'dashboard', 'admin'].includes(r.base)) ensureBank();
+    if (['practice', 'create', 'review', 'dashboard', 'admin', 'analysis', 'quiz'].includes(r.base)) ensureBank();
     let main; try { main = App.page(r); } catch (e) { console.error(e); main = `<div class="container page-body">${emptyState('alert', 'Something went wrong', 'This page could not be displayed. Try refreshing or going back home.', '<a class="btn btn-primary" href="#home">Back to home</a>')}</div>`; }
     const s = site(); const pin = S.data.announcements.filter(a => a.pinned).sort(byDate)[0];
     const banner = S.mode === 'offline' ? `<div class="sys-banner">${icon('info', 14)} Preview mode — the database isn't reachable in this view, so you're seeing sample content and nothing you do is saved.</div>` : S.error ? `<div class="sys-banner">${icon('alert', 14)} ${h(S.error)}</div>` : '';
@@ -101,7 +102,7 @@ const ACT = {
   'exam-start': el => Exam.start(el.dataset.id),
   'ex-pick': el => Exam.pick(+el.dataset.j), 'ex-nav': el => Exam.visit(EX.run.cur + +el.dataset.d), 'ex-go': el => Exam.visit(+el.dataset.i),
   'ex-save': () => Exam.save(), 'ex-mark': () => Exam.mark(), 'ex-clear': () => Exam.clear(), 'ex-submit': () => Exam.submit(false), 'ex-exit': () => Exam.exit(),
-  'ex-pal': () => $('#exam')?.classList.toggle('pal-open'),
+  'ex-pal': () => $('#exam')?.classList.toggle('pal-open'), 'ex-sec': el => Exam.section(+el.dataset.s), 'ex-key': el => Exam.key(el.dataset.k),
   'bm-q': el => { if (needProfile()) return; const key = el.dataset.ref + ':' + el.dataset.q; const on = myState().bookmarks.some(b => b.key === key); updateMyState(s => { s.bookmarks = on ? s.bookmarks.filter(b => b.key !== key) : s.bookmarks.concat([{ key, kind: el.dataset.kind, refId: el.dataset.ref, qid: el.dataset.q, at: nowISO() }]).slice(-200); return s; }); toast(on ? 'Bookmark removed' : 'Question bookmarked'); },
   'assign-open': el => openAssignment(el.dataset.id),
   'edit-profile': () => openProfile(), 'edit-target': () => openTarget(), feedback: (el, e) => { e && e.preventDefault(); openFeedback(); },
@@ -111,7 +112,7 @@ const ACT = {
   'a-grade': el => AdminAct.grade(el.dataset.uid, el.dataset.aid), 'a-feature': el => AdminAct.feature(el.dataset.uid, el.dataset.id),
   'a-save-site': () => AdminAct.saveSite(), 'a-save-tax': () => AdminAct.saveTax(),
 };
-Object.assign(ACT, BANK_ACT, REP_ACT);
+Object.assign(ACT, BANK_ACT, REP_ACT, AN_ACT);
 const FORMS = {
   async register(f) {
     const name = f.name.value.trim(); if (name.length < 2) return toast('Please enter your name.', 'err');
@@ -136,15 +137,18 @@ document.addEventListener('click', e => {
 const rerenderSoon = debounce(() => App.render(), 160);
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.id === 'ex-num') { Exam.numInput(el); return; }
+  if (el.id === 'qz-num') { QuizEngine.numInput(el); return; }
   if (bankInput(el)) return;
   if (el.dataset.filter) { setFilter(el.dataset.filter, el.value); if (el.dataset.reset) setFilter(el.dataset.reset, 'All'); if (el.tagName === 'INPUT') rerenderSoon(); else App.render(); }
   else if (el.dataset.aq) { AQ[el.dataset.aq] = el.value; rerenderSoon(); }
 });
-document.addEventListener('change', e => { const el = e.target; if (el.dataset.actChange === 'lb-test') { F.lbTest = el.value; App.render(); } });
+document.addEventListener('change', e => { const el = e.target; if (el.dataset.actChange === 'lb-test') { F.lbTest = el.value; App.render(); } else if (el.dataset.actChange === 'an-test') { AN.adminTest = el.value; App.render(); } });
 document.addEventListener('submit', e => { const f = e.target.closest('form'); if (!f) return; e.preventDefault(); const fn = FORMS[f.dataset.form]; if (fn) fn(f); });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
   else if (e.key === 'Escape') { if (modalStack.length) closeModal(); else document.body.classList.remove('drawer-open'); }
+  else if (EX.run && e.key === 'Enter' && document.activeElement?.id === 'ex-num') { e.preventDefault(); Exam.save(); }
   else if (EX.run && !modalStack.length && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { if (e.key === 'ArrowRight') Exam.visit(EX.run.cur + 1); else if (e.key === 'ArrowLeft') Exam.visit(EX.run.cur - 1); }
 });
 window.addEventListener('hashchange', () => App.render());

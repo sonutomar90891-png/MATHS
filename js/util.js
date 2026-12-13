@@ -267,6 +267,8 @@ function rowsToQuestions(rows) {
     const text = g('question', 0); if (!text) continue;
     const options = ['a', 'b', 'c', 'd', 'e', 'f'].map((k, i) => hasHead ? String(r[idx('option' + k)] ?? r[idx('option ' + k)] ?? '').trim() : String(r[2 + i] ?? '').trim()).filter(Boolean).slice(0, hasHead ? 6 : 4);
     const ansRaw = hasHead ? g('answer') : String(r[6] ?? '').trim();
+    const tRaw = (hasHead ? g('type') : String(r[1] ?? '')).toLowerCase();
+    if (/^(n|i)/.test(tRaw)) { if (!ansRaw) continue; const sj = hasHead ? g('subject') : ''; out.push({ id: genId(), text, type: 'num', num: ansRaw, options: [], answer: [], explanation: hasHead ? g('explanation') : '', chapter: hasHead ? g('chapter') : '', topic: hasHead ? (g('topic') || g('subtopic')) : '', subject: ({ m: 'Mathematics', p: 'Physics', c: 'Chemistry' }[sj.toLowerCase().slice(0, 1)] || sj), ...(hasHead && +g('no') ? { no: +g('no') } : {}) }); continue; }
     const answer = ansRaw.split(/[;,|\s]+/).filter(Boolean).map(a => /^\d+$/.test(a) ? +a - 1 : a.toUpperCase().charCodeAt(0) - 65).filter(i => i >= 0 && i < options.length);
     const type = (hasHead ? g('type') : String(r[1] ?? '')).toLowerCase().startsWith('m') || answer.length > 1 ? 'multi' : 'single';
     if (options.length < 2 || !answer.length) continue;
@@ -275,17 +277,18 @@ function rowsToQuestions(rows) {
   }
   return out;
 }
+/* Maths in $…$ is drawn with KaTeX, bundled with the site (no outside CDN needed). */
 let MJ = null;
+const KX_OPTS = { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '\\[', right: '\\]', display: true }, { left: '$', right: '$', display: false }, { left: '\\(', right: '\\)', display: false }], throwOnError: false, ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'] };
 function typesetMath(root) {
   const el = root || document.getElementById('app'); if (!el) return;
-  if (!/\$[^$\s][^$]*\$|\\\(|\\\[/.test(el.textContent || '')) return;
-  if (!window.MathJax || !window.MathJax.typesetPromise) {
+  if (!/\$[^$]+\$|\\\(|\\\[/.test(el.textContent || '')) return;
+  if (!window.renderMathInElement) {
     if (MJ) return;
-    window.MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] }, svg: { fontCache: 'global' }, startup: { typeset: false } };
-    MJ = loadScript('https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js').then(() => window.MathJax.startup.promise).then(() => { ['app', 'overlay-root'].forEach(id => typesetMath(document.getElementById(id))); }).catch(() => { });
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/katex/katex.min.css'; document.head.appendChild(css);
+    MJ = loadScript('vendor/katex/katex.min.js').then(() => loadScript('vendor/katex/auto-render.min.js')).then(() => { ['app', 'overlay-root'].forEach(id => typesetMath(document.getElementById(id))); }).catch(() => { });
     return;
   }
-  window.MathJax.typesetClear && window.MathJax.typesetClear([el]);
-  window.MathJax.typesetPromise([el]).catch(() => { });
+  try { window.renderMathInElement(el, KX_OPTS); } catch { }
 }
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }

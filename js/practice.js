@@ -17,21 +17,35 @@ function testCat(t) {
 }
 const catBySlug = sl => TEST_CATS.find(c => c.slug === sl);
 const catBadge = t => `<span class="badge b-gold">${h(testCat(t))}</span>`;
-const isCorrect = (q, sel) => { const a = (q.answer || []).slice().sort().join(','), b = (sel || []).slice().sort().join(','); return !!b && a === b; };
-function evaluate(questions, answers, mc = 1, mw = 0) {
-  let correct = 0, wrong = 0, skipped = 0;
-  for (const q of questions) { const s = answers[q.id]; if (!s || !s.length) skipped++; else if (isCorrect(q, s)) correct++; else wrong++; }
-  return { correct, wrong, skipped, score: correct * mc - wrong * mw, max: questions.length * mc };
+const isNum = q => q && q.type === 'num';
+const qNo = (q, i) => q.no || i + 1;
+function numOk(key, v) {
+  v = String(v ?? '').trim(); if (!/^-?(\d+\.?\d*|\.\d+)$/.test(v)) return false; const x = +v;
+  return String(key ?? '').split(/\s*(?:\||\bor\b)\s*/i).some(k => { k = k.trim(); const m = k.match(/^(-?\d*\.?\d+)\s*(?:to|\.\.|~)\s*(-?\d*\.?\d+)$/i); if (m) return x >= Math.min(+m[1], +m[2]) - 1e-9 && x <= Math.max(+m[1], +m[2]) + 1e-9; return k !== '' && !isNaN(+k) && Math.abs(x - +k) < 1e-6; });
 }
+const hasAns = s => !!(s && s.length && String(s[0]).trim() !== '');
+const isCorrect = (q, sel) => { if (isNum(q)) return hasAns(sel) && numOk(q.num, sel[0]); const a = (q.answer || []).slice().sort().join(','), b = (sel || []).slice().sort().join(','); return !!b && a === b; };
+/* outcome of one question: 'c' correct, 'w' wrong, 's' skipped, 'b' dropped (full marks to everyone) */
+const qOutcome = (q, sel) => q.dropped ? 'b' : !hasAns(sel) ? 's' : isCorrect(q, sel) ? 'c' : 'w';
+function evaluate(questions, answers, mc = 1, mw = 0, mwn) {
+  if (mwn == null || mwn === '') mwn = mw;
+  let correct = 0, wrong = 0, skipped = 0, bonus = 0, score = 0;
+  for (const q of questions) { const o = qOutcome(q, answers[q.id]); if (o === 'b') { bonus++; score += mc; } else if (o === 's') skipped++; else if (o === 'c') { correct++; score += mc; } else { wrong++; score -= isNum(q) ? +mwn : +mw; } }
+  return { correct, wrong, skipped, ...(bonus ? { bonus } : {}), score, max: questions.length * mc };
+}
+const fmtAns = q => isNum(q) ? String(q.num ?? '').replace(/\|/g, ' or ') : (q.answer || []).map(i => KEYS[i]).join(', ');
 function bookmarkBtn(kind, refId, q) {
   const key = refId + ':' + q.id; const on = myState().bookmarks.some(b => b.key === key);
   return `<button class="btn btn-sm ${on ? 'btn-soft' : 'btn-ghost'}" data-act="bm-q" data-kind="${kind}" data-ref="${h(refId)}" data-q="${h(q.id)}">${icon(on ? 'bookmarkf' : 'bookmark', 14)} ${on ? 'Bookmarked' : 'Bookmark'}</button>`;
 }
-function reviewList(questions, answers, kind, refId) {
+function reviewList(questions, answers, kind, refId, meta) {
   return questions.map((q, i) => {
-    const sel = answers[q.id] || []; const ok = isCorrect(q, sel); const skip = !sel.length;
-    return `<div class="card q-card mt16"><div class="q-num flex between"><span>Question ${i + 1} ${q.type === 'multi' ? '<span class="badge b-violet">Multiple correct</span>' : ''}</span><span class="flex">${skip ? '<span class="badge">Not answered</span>' : ok ? `<span class="badge b-green">${icon('check', 12)} Correct</span>` : `<span class="badge b-red">${icon('x', 12)} Incorrect</span>`}${bookmarkBtn(kind, refId, q)}</span></div>
-      <div class="q-text">${h(q.text)}</div>${qImg(q)}<div class="opts">${q.options.map((o, j) => { const right = q.answer.includes(j), picked = sel.includes(j); return `<div class="opt ${q.type === 'multi' ? 'multi' : ''} ${right ? 'right' : picked ? 'wrong' : ''}" disabled><span class="k">${right ? icon('check', 15) : picked ? icon('x', 15) : KEYS[j]}</span><span class="grow">${h(o)}</span>${picked ? '<span class="badge">Your answer</span>' : ''}</div>`; }).join('')}</div>
+    const sel = answers[q.id] || []; const o = qOutcome(q, sel);
+    const badge = o === 'b' ? '<span class="badge b-gold">Dropped · full marks</span>' : o === 's' ? '<span class="badge">Not answered</span>' : o === 'c' ? `<span class="badge b-green">${icon('check', 12)} Correct</span>` : `<span class="badge b-red">${icon('x', 12)} Incorrect</span>`;
+    const body = isNum(q) ? `<div class="num-review"><div class="${o === 'c' ? 'right' : hasAns(sel) ? 'wrong' : ''}"><span>Your answer</span><b>${hasAns(sel) ? h(sel[0]) : '—'}</b></div><div class="right"><span>Correct answer</span><b>${h(fmtAns(q))}</b></div></div>`
+      : `<div class="opts">${q.options.map((op, j) => { const right = (q.answer || []).includes(j), picked = sel.includes(j); return `<div class="opt ${q.type === 'multi' ? 'multi' : ''} ${right ? 'right' : picked ? 'wrong' : ''}" disabled><span class="k">${right ? icon('check', 15) : picked ? icon('x', 15) : KEYS[j]}</span><span class="grow">${h(op)}</span>${picked ? '<span class="badge">Your answer</span>' : ''}</div>`; }).join('')}</div>`;
+    return `<div class="card q-card mt16" id="rq-${i}"><div class="q-num flex between wrap"><span>Question ${qNo(q, i)} ${q.type === 'multi' ? '<span class="badge b-violet">Multiple correct</span>' : isNum(q) ? '<span class="badge b-royal">Numerical</span>' : ''}</span><span class="flex">${badge}${bookmarkBtn(kind, refId, q)}</span></div>
+      ${meta ? meta(q, i) : ''}<div class="q-text">${h(q.text)}</div>${qImg(q)}${body}
       ${q.explanation ? `<div class="explain"><b>${icon('bulb', 15)} Explanation</b><div class="mt8">${h(q.explanation)}</div></div>` : ''}</div>`;
   }).join('');
 }
@@ -84,16 +98,16 @@ Object.assign(Pages, {
       return head + `<div class="container page-body"><div class="quiz-shell">${regNotice()}${resultHero(r, 'Score', `<div class="flex wrap mt24">${isPr ? `<a class="btn btn-primary" href="#create-test">${icon('sparkle', 15)} New practice test</a>` : `<button class="btn btn-primary" data-act="quiz-start" data-id="${h(id)}">${icon('refresh', 15)} Retry quiz</button>`}<a class="btn btn-ghost" href="#quizzes">More quizzes</a><a class="btn btn-ghost" href="#results">My performance</a></div>`)}
         <h3 class="mt32">Answer analysis</h3>${reviewList(run.qs, run.answers, isPr ? 'practice' : 'quiz', id)}</div></div>`;
     }
-    const q = run.qs[run.cur]; const sel = run.answers[q.id] || []; const answered = Object.values(run.answers).filter(a => a && a.length).length;
+    const q = run.qs[run.cur]; const sel = run.answers[q.id] || []; const answered = Object.values(run.answers).filter(hasAns).length;
     return head + `<div class="container page-body"><div class="quiz-shell">
       <div class="q-top"><div><b>Question ${run.cur + 1}</b> <span class="muted">of ${run.qs.length}</span></div><div class="flex"><span class="muted small">${answered} answered</span><span class="timer" id="qz-timer">${icon('clock', 17)} <span>${fmtSecs((run.end - Date.now()) / 1000)}</span></span></div></div>
       <div class="progress mb24"><i style="width:${(run.cur + 1) / run.qs.length * 100}%"></i></div>
-      <div class="card q-card"><div class="q-num">${h(qz.subject)} · ${q.type === 'multi' ? '<span class="badge b-violet">Select all that apply</span>' : '<span class="badge">Single correct</span>'}</div>
+      <div class="card q-card"><div class="q-num">${h(q.subject || qz.subject)} · ${isNum(q) ? '<span class="badge b-royal">Numerical value</span>' : q.type === 'multi' ? '<span class="badge b-violet">Select all that apply</span>' : '<span class="badge">Single correct</span>'}</div>
         <div class="q-text">${h(q.text)}</div>${qImg(q)}
-        <div class="opts">${run.optOrder[q.id].map(j => `<button class="opt ${q.type === 'multi' ? 'multi' : ''} ${sel.includes(j) ? 'sel' : ''}" data-act="quiz-pick" data-j="${j}"><span class="k">${q.type === 'multi' && sel.includes(j) ? icon('check', 15) : KEYS[run.optOrder[q.id].indexOf(j)]}</span><span>${h(q.options[j])}</span></button>`).join('')}</div>
+        ${isNum(q) ? `<div class="num-box"><label for="qz-num">Your answer</label><input id="qz-num" class="input num-in" inputmode="decimal" autocomplete="off" maxlength="14" value="${h(sel[0] || '')}" placeholder="Type a number"></div>` : ''}<div class="opts">${run.optOrder[q.id].map(j => `<button class="opt ${q.type === 'multi' ? 'multi' : ''} ${sel.includes(j) ? 'sel' : ''}" data-act="quiz-pick" data-j="${j}"><span class="k">${q.type === 'multi' && sel.includes(j) ? icon('check', 15) : KEYS[run.optOrder[q.id].indexOf(j)]}</span><span>${h(q.options[j])}</span></button>`).join('')}</div>
         <div class="q-nav"><button class="btn btn-ghost" data-act="quiz-nav" data-d="-1" ${run.cur === 0 ? 'disabled' : ''}>${icon('left', 16)} Previous</button>
         ${run.cur < run.qs.length - 1 ? `<button class="btn btn-primary" data-act="quiz-nav" data-d="1">Next ${icon('right', 16)}</button>` : `<button class="btn btn-gold" data-act="quiz-submit">${icon('check', 16)} Submit quiz</button>`}</div></div>
-      <div class="flex wrap mt24" style="gap:8px">${run.qs.map((x, i) => `<button class="pal ${i === run.cur ? 'cur' : ''} ${(run.answers[x.id] || []).length ? 'ans' : ''}" style="width:40px" data-act="quiz-go" data-i="${i}">${i + 1}</button>`).join('')}<button class="btn btn-sm btn-ghost" style="margin-left:auto" data-act="quiz-submit">Submit now</button></div>
+      <div class="flex wrap mt24" style="gap:8px">${run.qs.map((x, i) => `<button class="pal ${i === run.cur ? 'cur' : ''} ${hasAns(run.answers[x.id]) ? 'ans' : ''}" style="width:40px" data-act="quiz-go" data-i="${i}">${i + 1}</button>`).join('')}<button class="btn btn-sm btn-ghost" style="margin-left:auto" data-act="quiz-submit">Submit now</button></div>
     </div></div>`;
   },
 
@@ -102,12 +116,13 @@ Object.assign(Pages, {
     if (!a) return notFound('Attempt');
     if (a.kind === 'practice') {
       ensureBank(); const ids = a.qids || Object.keys(a.answers || {});
-      const pq = ids.map(id => S.bank.find(b => b.id === id)).filter(Boolean);
+      const st = a.srcTest && byId('tests', a.srcTest); const pq = ids.map(id => S.bank.find(b => b.id === id) || (st && (st.questions || []).find(q => q.id === id))).filter(Boolean);
       const hd = pageHead('Review: ' + a.title, fmtDT(a.at), [['Create Test', 'create-test'], ['Review']]);
       if (!S.loaded.bank) return hd + `<div class="container page-body">${skeletonGrid(1, 'g2')}</div>`;
       return hd + `<div class="container page-body"><div class="quiz-shell">${resultHero(a, 'Score', `<div class="mt16"><a class="btn btn-primary" href="#create-test">${icon('sparkle', 15)} New practice test</a></div>`)}<h3 class="mt32">Detailed solutions</h3>${pq.length ? reviewList(pq, a.answers || {}, 'practice', 'practice') : '<p class="muted mt16">These questions have since been removed from the question bank.</p>'}</div></div>`;
     }
     const src = byId(a.kind === 'test' ? 'tests' : 'quizzes', a.refId);
+    if (src && a.kind === 'test') return anPage(src, a);
     if (!src) return pageHead('Attempt review', '', [['Results', 'results'], ['Review']]) + `<div class="container page-body">${emptyState('alert', 'The original ' + a.kind + ' was removed', 'Your score is still saved in your history, but the questions are no longer available.')}</div>`;
     const qs = (src.questions || []).filter(q => a.answers && Object.prototype.hasOwnProperty.call(a.answers, q.id) || true);
     let extra = '';
@@ -193,12 +208,12 @@ Object.assign(Pages, {
     else if (!at.length) mineHTML = emptyState('chart', 'No attempts yet', 'Attempt a quiz or test and your performance analytics will appear here.', `<a href="#quizzes" class="btn btn-primary">Try a quiz</a>`);
     else {
       const totC = at.reduce((s, a) => s + a.correct, 0), totW = at.reduce((s, a) => s + a.wrong, 0);
-      const bySub = {}; at.forEach(a => { const k = a.subject || 'General'; bySub[k] = bySub[k] || { c: 0, w: 0, n: 0 }; bySub[k].c += a.correct; bySub[k].w += a.wrong; bySub[k].n++; });
+      const bySub = {}; at.forEach(a => { const parts = a.subj ? Object.entries(a.subj).map(([k, v]) => [k, v.c, v.w]) : [[a.subject || 'General', a.correct, a.wrong]]; for (const [k, c, w] of parts) { bySub[k] = bySub[k] || { c: 0, w: 0, n: 0 }; bySub[k].c += c; bySub[k].w += w; bySub[k].n++; } });
       const avg = Math.round(at.reduce((s, a) => s + pct(Math.max(0, a.score), a.max), 0) / at.length);
       mineHTML = `<div class="grid g4 mb24">${[['test', at.length, 'Total attempts'], ['target', avg + '%', 'Average score'], ['checkc', pct(totC, totC + totW) + '%', 'Accuracy'], ['trophy', at.filter(a => a.kind === 'test').length, 'Tests taken']].map(([ic, n, l]) => `<div class="card mini-stat"><div class="ic" style="background:var(--royal-50);color:var(--royal)">${icon(ic, 22)}</div><div><b>${n}</b><span>${l}</span></div></div>`).join('')}</div>
       <div class="grid g2"><div class="card card-pad"><h3 class="mb16" style="font-size:17px">Score trend</h3>${lineChart(at.slice(-12).map((a, i) => ({ v: pct(Math.max(0, a.score), a.max), label: a.title, short: String(i + 1) })))}</div>
       <div class="card card-pad"><h3 class="mb16" style="font-size:17px">Subject-wise accuracy</h3>${barChart(Object.entries(bySub).map(([k, v]) => ({ label: k, v: pct(v.c, v.c + v.w), note: v.n + ' attempts' })))}</div></div>
-      <div class="table-wrap mt24"><table class="t"><thead><tr><th>Attempt</th><th>Type</th><th>Score</th><th>Accuracy</th><th>Time</th><th>Date</th><th></th></tr></thead><tbody>${at.slice().reverse().map(a => `<tr><td><b>${h(a.title)}</b></td><td><span class="badge ${a.kind === 'test' ? 'b-gold' : a.kind === 'practice' ? 'b-violet' : 'b-royal'}">${a.kind === 'test' ? 'Test' : a.kind === 'practice' ? 'Practice' : 'Quiz'}${a.practice ? ' · practice' : ''}</span></td><td><b>${a.score}</b>/${a.max}</td><td>${pct(a.correct, a.correct + a.wrong)}%</td><td>${fmtSecs(a.time)}</td><td class="muted">${fmtDT(a.at)}</td><td><a class="btn btn-sm btn-soft" href="#review-${h(a.id)}">Review</a></td></tr>`).join('')}</tbody></table></div>`;
+      <div class="table-wrap mt24"><table class="t"><thead><tr><th>Attempt</th><th>Type</th><th>Score</th><th>Accuracy</th><th>Time</th><th>Date</th><th></th></tr></thead><tbody>${at.slice().reverse().map(a => `<tr><td><b>${h(a.title)}</b></td><td><span class="badge ${a.kind === 'test' ? 'b-gold' : a.kind === 'practice' ? 'b-violet' : 'b-royal'}">${a.kind === 'test' ? 'Test' : a.kind === 'practice' ? 'Practice' : 'Quiz'}${a.practice ? ' · practice' : ''}</span></td><td><b>${a.score}</b>/${a.max}</td><td>${pct(a.correct, a.correct + a.wrong)}%</td><td>${fmtSecs(a.time)}</td><td class="muted">${fmtDT(a.at)}</td><td><a class="btn btn-sm btn-soft" href="#review-${h(a.id)}">${a.kind === 'test' ? 'Analysis' : 'Review'}</a></td></tr>`).join('')}</tbody></table></div>`;
     }
     return pageHead('Results & Performance', 'Your scores, accuracy, ranks and leaderboards in one place.', [['Results & Performance']]) + `<div class="container page-body"><a href="#report" class="create-mini mb24"><span class="ic">${icon('award', 22)}</span><span class="grow"><b>XI JEE Aryabhata — your class test report</b><small>CT-20 to CT-24, GCT-06, GCT-07 · open it with your roll number and access code.</small></span><span class="btn btn-gold btn-sm">Open my report ${icon('arrow', 14)}</span></a>${mineHTML}
       <div class="grid g2 mt32"><div class="card"><div class="card-hd"><h3>${icon('trophy', 17)} Test leaderboard</h3>${tests.length ? `<select class="select" style="width:auto;height:36px" data-act-change="lb-test">${tests.map(t => `<option value="${h(t.id)}" ${t.id === sel ? 'selected' : ''}>${h(t.title)}</option>`).join('')}</select>` : ''}</div>${sel ? leaderTable(((rankFor(sel, '__') || { list: [] }).list.length ? (rankFor(sel, '__')).list : leaderboardFirst(sel)).map(a => ({ ...a, p: a.max ? a.score / a.max : 0 })), 'marks') : '<p class="muted small card-pad">Leaderboards appear after the first test attempts.</p>'}</div>
@@ -239,30 +254,37 @@ const QuizEngine = {
     if (el) { el.querySelector('span').textContent = fmtSecs(left); el.classList.toggle('low', left < 60); }
     if (left <= 0) { toast('Time is up — your quiz was submitted.', 'info'); QuizEngine.submit(true); }
   },
+  numInput(el) { const run = QZ.run; if (!run) return; const q = run.qs[run.cur]; if (!isNum(q)) return; let v = el.value.replace(/[^\d.\-]/g, '').replace(/(?!^)-/g, ''); const d = v.indexOf('.'); if (d >= 0) v = v.slice(0, d + 1) + v.slice(d + 1).replace(/\./g, ''); if (v !== el.value) el.value = v; if (/\d/.test(v)) run.answers[q.id] = [v.replace(/\.$/, '')]; else delete run.answers[q.id]; },
   pick(j) { const run = QZ.run; const q = run.qs[run.cur]; let s = run.answers[q.id] || []; if (q.type === 'multi') s = s.includes(j) ? s.filter(x => x !== j) : [...s, j]; else s = [j]; run.answers[q.id] = s; App.render(); },
   nav(d) { const run = QZ.run; run.cur = Math.max(0, Math.min(run.qs.length - 1, run.cur + d)); App.render(); },
   go(i) { QZ.run.cur = i; App.render(); },
   async submit(force) {
     const run = QZ.run; if (!run || run.result) return;
-    if (!force) { const un = run.qs.filter(q => !(run.answers[q.id] || []).length).length; if (!(await confirmBox('Submit quiz?', un ? `You have ${un} unanswered question${un > 1 ? 's' : ''}. Submit anyway?` : 'You have answered every question. Ready to see your score?', 'Submit'))) return; }
+    if (!force) { const un = run.qs.filter(q => !hasAns(run.answers[q.id])).length; if (!(await confirmBox('Submit quiz?', un ? `You have ${un} unanswered question${un > 1 ? 's' : ''}. Submit anyway?` : 'You have answered every question. Ready to see your score?', 'Submit'))) return; }
     clearInterval(QZ.timer);
     const qz = run.quiz; const ev = evaluate(run.qs, run.answers, 1, 0); const isPr = qz.kind === 'Practice';
-    const attempt = { id: genId(), kind: isPr ? 'practice' : 'quiz', ...(isPr ? { qids: run.qs.map(q => q.id) } : {}), refId: run.quizId, title: qz.title, subject: qz.subject, ...ev, time: Math.min((Date.now() - run.startAt) / 1000, (+qz.duration || 10) * 60) | 0, at: nowISO(), answers: run.answers };
+    const attempt = { id: genId(), kind: isPr ? 'practice' : 'quiz', ...(isPr ? { qids: run.qs.map(q => q.id), ...(qz.srcTest ? { srcTest: qz.srcTest } : {}) } : {}), refId: run.quizId, title: qz.title, subject: qz.subject, ...ev, time: Math.min((Date.now() - run.startAt) / 1000, (+qz.duration || 10) * 60) | 0, at: nowISO(), answers: run.answers };
     run.result = attempt; App.render(); window.scrollTo({ top: 0, behavior: 'smooth' });
     if (isRegistered()) updateMyResult(r => { r.attempts = (r.attempts || []).concat([attempt]); return r; });
   },
 };
 
-/* ===== Exam engine (full-screen test) ===== */
+/* ===== Exam engine (full-screen test, NTA-style) ===== */
+/* Groups questions by subject in the order they first appear (e.g. Mathematics, Physics, Chemistry). */
+function subjectGroups(qs) { const order = [], m = {}; qs.forEach(q => { const k = q.subject || ''; if (!m[k]) { m[k] = []; order.push(k); } m[k].push(q); }); return order.map(k => ({ name: k, qs: m[k] })); }
+const markWrongNum = t => (t.markWrongNum === '' || t.markWrongNum == null) ? (+t.markWrong || 0) : +t.markWrongNum;
 const Exam = {
   async start(id) {
     const t = byId('tests', id); if (!t) return;
     const st = testStatus(t);
     if (st === 'upcoming') return toast('This test has not opened yet.', 'info');
+    if (!(t.questions || []).length) return toast('This test has no questions yet.', 'info');
     try { await document.documentElement.requestFullscreen?.(); } catch { }
-    const qs = t.randomize ? shuffle(t.questions || []) : (t.questions || []).slice();
-    EX.run = { testId: id, qs, cur: 0, ans: {}, status: {}, startAt: Date.now(), end: Date.now() + (+t.duration || 30) * 60000, practice: st === 'completed' };
-    EX.run.status[qs[0].id] = 'na';
+    const groups = subjectGroups(t.questions || []).map(g => ({ name: g.name, qs: t.randomize ? shuffle(g.qs) : g.qs.slice() }));
+    const qs = groups.flatMap(g => g.qs); let at = 0;
+    const secs = groups.map(g => { const s = { name: g.name, from: at, to: at + g.qs.length - 1 }; at += g.qs.length; return s; });
+    EX.run = { testId: id, qs, secs, cur: 0, ans: {}, status: {}, tq: {}, vis: {}, qAt: Date.now(), startAt: Date.now(), end: Date.now() + (+t.duration || 30) * 60000, practice: st === 'completed' };
+    EX.run.status[qs[0].id] = 'na'; EX.run.vis[qs[0].id] = 1;
     clearInterval(EX.timer); EX.timer = setInterval(() => Exam.tick(), 1000);
     Exam.render();
   },
@@ -272,39 +294,70 @@ const Exam = {
     if (el) { el.querySelector('span').textContent = fmtSecs(left); el.classList.toggle('low', left < 300); }
     if (left <= 0) { Exam.submit(true); }
   },
+  secOf(i) { const r = EX.run; return Math.max(0, r.secs.findIndex(s => i >= s.from && i <= s.to)); },
   render() {
     const r = EX.run; const root = $('#overlay-root'); if (!r) { root.innerHTML = ''; return; }
     const t = byId('tests', r.testId) || {}; const q = r.qs[r.cur]; const sel = r.ans[q.id] || [];
-    const cnt = k => r.qs.filter(x => (r.status[x.id] || 'nv') === k).length;
+    const si = Exam.secOf(r.cur); const sec = r.secs[si]; const multi = r.secs.length > 1;
+    const inSec = r.qs.slice(sec.from, sec.to + 1);
+    const cnt = k => inSec.filter(x => (r.status[x.id] || 'nv') === k).length;
+    const mc = +t.markCorrect || 4, neg = isNum(q) ? markWrongNum(t) : (+t.markWrong || 0);
+    const kind = isNum(q) ? 'Numerical value' : q.type === 'multi' ? 'Multiple correct' : 'Single correct';
+    const hasNum = inSec.some(isNum), hasMcq = inSec.some(x => !isNum(x));
+    const palBtn = (x, i) => `<button class="pal ${r.status[x.id] || ''} ${i === r.cur ? 'cur' : ''}" data-act="ex-go" data-i="${i}" aria-label="Question ${qNo(x, i)}">${qNo(x, i)}</button>`;
+    const palette = (hasNum && hasMcq) ? [['Section A · MCQ', x => !isNum(x)], ['Section B · Numerical', isNum]].map(([lab, f]) => `<div class="pal-grp">${lab}</div><div class="palette">${inSec.map((x, k) => f(x) ? palBtn(x, sec.from + k) : '').join('')}</div>`).join('') : `<div class="palette">${inSec.map((x, k) => palBtn(x, sec.from + k)).join('')}</div>`;
+    const answer = isNum(q) ? `<div class="num-box"><label for="ex-num">Your answer</label><input id="ex-num" class="input num-in" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="14" value="${h(sel[0] || '')}" placeholder="Type a number, e.g. 12 or -3.5">
+        <div class="keypad" aria-label="Number keypad">${['7', '8', '9', '4', '5', '6', '1', '2', '3', '-', '0', '.'].map(k => `<button type="button" data-act="ex-key" data-k="${k}">${k === '-' ? '−' : k}</button>`).join('')}<button type="button" class="wide" data-act="ex-key" data-k="bk">${icon('left', 15)} Backspace</button><button type="button" class="wide" data-act="ex-key" data-k="clr">Clear</button></div>
+        <p class="muted small mt12">Enter a whole number or a decimal. ${markWrongNum(t) ? `A wrong numerical answer costs ${markWrongNum(t)} mark${markWrongNum(t) === 1 ? '' : 's'}.` : 'There is no negative marking for numerical questions.'}</p></div>`
+      : `<div class="opts" style="max-width:820px">${q.options.map((o, j) => `<button class="opt ${q.type === 'multi' ? 'multi' : ''} ${sel.includes(j) ? 'sel' : ''}" data-act="ex-pick" data-j="${j}"><span class="k">${KEYS[j]}</span><span>${h(o)}</span></button>`).join('')}</div>`;
     root.innerHTML = `<div class="exam" id="exam"><div class="exam-top"><span class="brand-mark" style="width:32px;height:32px">${icon('grad', 17)}</span><h3>${h(t.title)}${r.practice ? ' · Practice' : ''}</h3><span class="timer" id="ex-timer">${icon('clock', 17)} <span>${fmtSecs((r.end - Date.now()) / 1000)}</span></span><button class="icon-btn" style="color:#fff" data-act="ex-pal" aria-label="Question palette">${icon('grid', 20)}</button><button class="btn btn-sm btn-outline-white" data-act="ex-exit">Exit</button></div>
-      <div class="exam-body"><div class="exam-main"><div class="flex between wrap mb16"><b>Question ${r.cur + 1} of ${r.qs.length}</b><div class="flex"><span class="badge b-green">+${h(t.markCorrect || 4)}</span><span class="badge b-red">−${h(t.markWrong || 0)}</span>${q.type === 'multi' ? '<span class="badge b-violet">Multiple correct</span>' : '<span class="badge">Single correct</span>'}</div></div>
-        <div class="q-text" style="margin-top:0">${h(q.text)}</div>${qImg(q)}
-        <div class="opts" style="max-width:820px">${q.options.map((o, j) => `<button class="opt ${q.type === 'multi' ? 'multi' : ''} ${sel.includes(j) ? 'sel' : ''}" data-act="ex-pick" data-j="${j}"><span class="k">${KEYS[j]}</span><span>${h(o)}</span></button>`).join('')}</div></div>
+      ${multi ? `<div class="sec-tabs" role="tablist">${r.secs.map((s, k) => { const sq = r.qs.slice(s.from, s.to + 1); const done = sq.filter(x => hasAns(r.ans[x.id])).length; return `<button role="tab" aria-selected="${k === si}" class="${k === si ? 'on' : ''}" data-act="ex-sec" data-s="${k}">${h(s.name || 'Section ' + (k + 1))}<small>${done}/${sq.length} answered</small></button>`; }).join('')}</div>` : ''}
+      <div class="exam-body"><div class="exam-main"><div class="flex between wrap mb16"><b>Question ${qNo(q, r.cur)}${multi ? ` <span class="muted" style="font-weight:600">· ${h(sec.name)}${hasNum && hasMcq ? (isNum(q) ? ' · Section B' : ' · Section A') : ''}</span>` : ` <span class="muted">of ${r.qs.length}</span>`}</b><div class="flex"><span class="badge b-green">+${mc}</span>${neg ? `<span class="badge b-red">−${neg}</span>` : '<span class="badge">No negative</span>'}<span class="badge ${isNum(q) ? 'b-royal' : q.type === 'multi' ? 'b-violet' : ''}">${kind}</span></div></div>
+        <div class="q-text" style="margin-top:0">${h(q.text)}</div>${qImg(q)}${answer}</div>
       <aside class="exam-side"><div class="flex"><span class="avatar">${h(initials(myResult()?.name || 'Guest'))}</span><div><b>${h(myResult()?.name || 'Guest')}</b><div class="muted small">${r.practice ? 'Practice attempt' : 'Ranked attempt'}</div></div></div>
-        <div class="legend"><span><i style="background:var(--green)">${cnt('ans')}</i>Answered</span><span><i style="background:var(--red)">${cnt('na')}</i>Not answered</span><span><i style="background:var(--surface-2);color:var(--text);border:1px solid var(--border-2)">${r.qs.length - Object.keys(r.status).length}</i>Not visited</span><span><i style="background:var(--violet);border-radius:50%">${cnt('mr')}</i>Marked</span><span style="grid-column:1/-1"><i style="background:var(--violet);border-radius:50%">${cnt('amr')}</i>Answered & marked (evaluated)</span></div>
-        <div><b class="small muted" style="letter-spacing:.08em">QUESTION PALETTE</b><div class="palette mt12">${r.qs.map((x, i) => `<button class="pal ${r.status[x.id] || ''} ${i === r.cur ? 'cur' : ''}" data-act="ex-go" data-i="${i}">${i + 1}</button>`).join('')}</div></div>
+        <div class="legend"><span><i style="background:var(--green)">${cnt('ans')}</i>Answered</span><span><i style="background:var(--red)">${cnt('na')}</i>Not answered</span><span><i style="background:var(--surface-2);color:var(--text);border:1px solid var(--border-2)">${inSec.filter(x => !r.status[x.id]).length}</i>Not visited</span><span><i style="background:var(--violet);border-radius:50%">${cnt('mr')}</i>Marked</span><span style="grid-column:1/-1"><i style="background:var(--violet);border-radius:50%">${cnt('amr')}</i>Answered & marked (evaluated)</span></div>
+        <div><b class="small muted">${multi ? h(sec.name) + ' — question palette' : 'Question palette'}</b><div class="mt12">${palette}</div></div>
         <button class="btn btn-gold btn-block" style="margin-top:auto" data-act="ex-submit">${icon('check', 16)} Submit test</button></aside></div>
-      <div class="exam-foot"><div class="grp"><button class="btn btn-ghost" data-act="ex-mark">${icon('flag', 15)} <span class="hide-sm">Mark for review & next</span><span class="sr">Mark</span></button><button class="btn btn-ghost" data-act="ex-clear">Clear</button></div>
+      <div class="exam-foot"><div class="grp"><button class="btn btn-ghost" data-act="ex-mark">${icon('flag', 15)} <span class="hide-sm">Mark for review & next</span><span class="sr">Mark</span></button><button class="btn btn-ghost" data-act="ex-clear">Clear response</button></div>
         <div class="grp"><button class="btn btn-ghost" data-act="ex-nav" data-d="-1" ${r.cur === 0 ? 'disabled' : ''}>${icon('left', 16)}<span class="hide-sm">Previous</span></button><button class="btn btn-primary" data-act="ex-save">Save & next ${icon('right', 16)}</button></div></div></div>`;
     typesetMath(root);
   },
-  setStatus(q) { const r = EX.run; const has = (r.ans[q.id] || []).length; const cur = r.status[q.id]; if (cur === 'mr' || cur === 'amr') r.status[q.id] = has ? 'amr' : 'mr'; else r.status[q.id] = has ? 'ans' : 'na'; },
-  visit(i) { const r = EX.run; r.cur = Math.max(0, Math.min(r.qs.length - 1, i)); const q = r.qs[r.cur]; if (!r.status[q.id]) r.status[q.id] = 'na'; $('#exam')?.classList.remove('pal-open'); Exam.render(); },
-  pick(j) { const r = EX.run; const q = r.qs[r.cur]; let s = r.ans[q.id] || []; s = q.type === 'multi' ? (s.includes(j) ? s.filter(x => x !== j) : [...s, j]) : [j]; r.ans[q.id] = s; Exam.render(); },
-  save() { const r = EX.run; const q = r.qs[r.cur]; const has = (r.ans[q.id] || []).length; r.status[q.id] = has ? 'ans' : 'na'; Exam.visit(r.cur + 1 < r.qs.length ? r.cur + 1 : r.cur); },
-  mark() { const r = EX.run; const q = r.qs[r.cur]; r.status[q.id] = (r.ans[q.id] || []).length ? 'amr' : 'mr'; Exam.visit(r.cur + 1 < r.qs.length ? r.cur + 1 : r.cur); },
+  /* adds the seconds since the last switch to the question on screen */
+  track() { const r = EX.run; if (!r) return; const q = r.qs[r.cur]; const now = Date.now(); r.tq[q.id] = (r.tq[q.id] || 0) + Math.max(0, now - r.qAt) / 1000; r.qAt = now; },
+  visit(i) { const r = EX.run; Exam.track(); r.cur = Math.max(0, Math.min(r.qs.length - 1, i)); const q = r.qs[r.cur]; if (!r.status[q.id]) r.status[q.id] = 'na'; r.vis[q.id] = (r.vis[q.id] || 0) + 1; $('#exam')?.classList.remove('pal-open'); Exam.render(); },
+  section(k) { const r = EX.run; const s = r.secs[k]; if (!s) return; const sq = r.qs.slice(s.from, s.to + 1); const first = sq.findIndex(x => !hasAns(r.ans[x.id])); Exam.visit(s.from + Math.max(0, first)); },
+  pick(j) { const r = EX.run; const q = r.qs[r.cur]; if (isNum(q)) return; let s = r.ans[q.id] || []; s = q.type === 'multi' ? (s.includes(j) ? s.filter(x => x !== j) : [...s, j]) : [j]; r.ans[q.id] = s; Exam.render(); },
+  numInput(el) {
+    const r = EX.run; if (!r) return; const q = r.qs[r.cur]; if (!isNum(q)) return;
+    let v = el.value.replace(/[^\d.\-]/g, ''); v = v.replace(/(?!^)-/g, ''); const d = v.indexOf('.'); if (d >= 0) v = v.slice(0, d + 1) + v.slice(d + 1).replace(/\./g, '');
+    if (v !== el.value) el.value = v;
+    if (/\d/.test(v)) r.ans[q.id] = [v.replace(/\.$/, '')]; else delete r.ans[q.id];
+  },
+  key(k) {
+    const el = $('#ex-num'); if (!el) return; let v = el.value;
+    if (k === 'bk') v = v.slice(0, -1); else if (k === 'clr') v = ''; else if (k === '-') v = v.startsWith('-') ? v.slice(1) : '-' + v; else if (v.length < 14) v += k;
+    el.value = v; Exam.numInput(el);
+  },
+  syncNum() { const el = $('#ex-num'); if (el) Exam.numInput(el); },
+  save() { const r = EX.run; const q = r.qs[r.cur]; Exam.syncNum(); r.status[q.id] = hasAns(r.ans[q.id]) ? 'ans' : 'na'; Exam.visit(r.cur + 1 < r.qs.length ? r.cur + 1 : r.cur); },
+  mark() { const r = EX.run; const q = r.qs[r.cur]; Exam.syncNum(); r.status[q.id] = hasAns(r.ans[q.id]) ? 'amr' : 'mr'; Exam.visit(r.cur + 1 < r.qs.length ? r.cur + 1 : r.cur); },
   clear() { const r = EX.run; const q = r.qs[r.cur]; delete r.ans[q.id]; r.status[q.id] = 'na'; Exam.render(); },
   async exit() { if (await confirmBox('Leave the test?', 'Your answers will be lost and this attempt will not be saved.', 'Leave test', true)) { Exam.close(); } },
   close() { clearInterval(EX.timer); EX.run = null; Exam.render(); try { document.fullscreenElement && document.exitFullscreen(); } catch { } },
   async submit(force) {
     const r = EX.run; if (!r || r.done) return;
+    Exam.syncNum();
     if (!force) {
-      const ans = r.qs.filter(q => (r.ans[q.id] || []).length).length;
-      if (!(await confirmBox('Submit test?', `Answered: ${ans} · Not answered: ${r.qs.length - ans} · Marked for review: ${r.qs.filter(q => ['mr', 'amr'].includes(r.status[q.id])).length}. You cannot change answers after submitting.`, 'Submit test'))) return;
+      const ans = r.qs.filter(q => hasAns(r.ans[q.id])).length;
+      const per = r.secs.length > 1 ? ' (' + r.secs.map(s => `${s.name}: ${r.qs.slice(s.from, s.to + 1).filter(q => hasAns(r.ans[q.id])).length}/${s.to - s.from + 1}`).join(', ') + ')' : '';
+      if (!(await confirmBox('Submit test?', `Answered: ${ans}${per}. Not answered: ${r.qs.length - ans}. Marked for review: ${r.qs.filter(q => ['mr', 'amr'].includes(r.status[q.id])).length}. You cannot change answers after submitting.`, 'Submit test'))) return;
     }
-    r.done = true; clearInterval(EX.timer);
-    const t = byId('tests', r.testId); const ev = evaluate(r.qs, r.ans, +t.markCorrect || 4, +t.markWrong || 0);
-    const attempt = { id: genId(), kind: 'test', refId: r.testId, title: t.title, subject: t.subject, seriesId: t.seriesId || '', ...ev, time: Math.min((Date.now() - r.startAt) / 1000, (+t.duration || 30) * 60) | 0, at: nowISO(), answers: r.ans, practice: !!r.practice };
+    Exam.track(); r.done = true; clearInterval(EX.timer);
+    const t = byId('tests', r.testId); const mc = +t.markCorrect || 4, mw = +t.markWrong || 0, mwn = markWrongNum(t);
+    const ev = evaluate(r.qs, r.ans, mc, mw, mwn);
+    const tq = {}; for (const q of r.qs) { const s = Math.round(r.tq[q.id] || 0); if (s) tq[q.id] = s; }
+    const subj = {}; if (r.secs.length > 1) for (const s of r.secs) { const sq = r.qs.slice(s.from, s.to + 1); const e = evaluate(sq, r.ans, mc, mw, mwn); subj[s.name || 'Other'] = { c: e.correct, w: e.wrong, s: e.skipped, score: e.score, max: e.max, t: sq.reduce((n, q) => n + (tq[q.id] || 0), 0) }; }
+    const attempt = { id: genId(), kind: 'test', refId: r.testId, title: t.title, subject: t.subject, seriesId: t.seriesId || '', ...ev, time: Math.min((Date.now() - r.startAt) / 1000, (+t.duration || 30) * 60) | 0, at: nowISO(), answers: r.ans, tq, ...(Object.keys(subj).length ? { subj } : {}), practice: !!r.practice };
     Exam.close();
     if (force) toast('Time is up — your test was submitted automatically.', 'info');
     if (isRegistered()) {
@@ -316,9 +369,11 @@ const Exam = {
   },
 };
 let GuestAttempt = null;
+const regNoticeWrap = html => html.replace('<div class="an-page">', '<div class="an-page">' + regNotice());
 Pages.guestResult = () => {
   const a = GuestAttempt; if (!a) return notFound('Result');
   const src = byId(a.kind === 'test' ? 'tests' : 'quizzes', a.refId);
+  if (src && a.kind === 'test') return regNoticeWrap(anPage(src, a));
   return pageHead('Your result', a.title, [['Online Tests', 'tests'], ['Result']]) + `<div class="container page-body"><div class="quiz-shell">${regNotice()}${resultHero(a, 'Score')}<h3 class="mt32">Detailed solutions</h3>${reviewList(src ? src.questions : [], a.answers, a.kind, a.refId)}</div></div>`;
 };
 
