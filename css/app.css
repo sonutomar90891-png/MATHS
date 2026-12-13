@@ -788,3 +788,40 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .exam-main>*{flex-shrink:0}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .katex{font-size:1.08em}
+
+/* ===== NTA / JEE Main style exam interface ===== */
+/* palette shapes: answered = pointed top, not answered = pointed bottom, not visited = square, marked = circle */
+.pal{border-radius:6px;border-width:1px}
+.pal.ans{border-radius:0;clip-path:polygon(0 22%,50% 0,100% 22%,100% 100%,0 100%);border:0;padding-top:4px}
+.pal.na{border-radius:0;clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);border:0;padding-bottom:4px}
+.pal.cur{box-shadow:0 0 0 3px var(--royal-400);clip-path:none;border-radius:8px}
+.pal.cur.mr,.pal.cur.amr{border-radius:50%}
+.legend i{border-radius:4px}
+.legend i[style*="--green"]{border-radius:0;clip-path:polygon(0 22%,50% 0,100% 22%,100% 100%,0 100%)}
+.legend i[style*="--red"]{border-radius:0;clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%)}
+.ov-head,.view-all,.q-strip,.ex-sub-top,.ov-actions,.exam-top .x-ic{display:none}
+@media (max-width:900px){
+  .exam-top{height:56px;padding:0 12px;gap:10px}
+  .exam-top .brand-mark,.exam-top h3,.exam-top [data-act=ex-pal]{display:none}
+  .exam-top .timer{margin:0 auto;border:1.5px dashed rgba(255,255,255,.55);background:transparent;border-radius:999px;padding:6px 14px;font-size:14px}
+  .exam-top .ex-exit{order:-1;border:0;font-size:0;padding:6px}
+  .exam-top .ex-exit .x-ic{display:inline-flex}
+  .exam-top .ex-exit .x-tx{display:none}
+  .exam-top .ex-exit{color:#ff8a8a}
+  .exam-top .ex-sub-top{display:inline-flex}
+  .q-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin:-4px 0 6px;scrollbar-width:none;flex-shrink:0}
+  .q-strip::-webkit-scrollbar{display:none}
+  .q-strip .pal{width:36px;min-width:36px;aspect-ratio:1;font-size:13px}
+  .view-all{display:inline-flex;align-items:center;gap:2px;color:var(--royal-500,#2f55d4);font-weight:700;font-size:13px;margin-left:auto}
+  /* overview = full-screen page */
+  .exam-side{position:fixed!important;left:0;right:0;top:0;bottom:0;width:auto!important;z-index:30;border:0;padding:16px 18px 88px;box-shadow:none}
+  .ov-head{display:flex;align-items:center;gap:10px;font-size:16px}
+  .ov-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:var(--surface);border-top:1px solid var(--border)}
+  .legend{grid-template-columns:1fr 1fr;gap:12px 8px}
+  .palette{grid-template-columns:repeat(8,1fr);gap:8px}
+  .palette .pal{font-size:12.5px}
+  /* footer: 2 x 2 buttons */
+  .exam-foot{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+  .exam-foot .grp{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .exam-foot .btn{justify-content:center;padding:11px 6px;font-size:13px;white-space:nowrap}
+}
