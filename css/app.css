@@ -785,5 +785,6 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 
 /* long formulas stay inside their card */
 .q-text,.opt>span,.explain,.an-meta{max-width:100%;overflow-x:auto;overflow-y:hidden}
+.exam-main>*{flex-shrink:0}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .katex{font-size:1.08em}
