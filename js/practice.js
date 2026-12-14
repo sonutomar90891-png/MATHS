@@ -304,7 +304,7 @@ const Exam = {
     const groups = subjectGroups(t.questions || []).map(g => ({ name: g.name, qs: t.randomize ? shuffle(g.qs) : g.qs.slice() }));
     const qs = groups.flatMap(g => g.qs); let at = 0;
     const secs = groups.map(g => { const s = { name: g.name, from: at, to: at + g.qs.length - 1 }; at += g.qs.length; return s; });
-    EX.run = { testId: id, qs, secs, cur: 0, ans: {}, status: {}, tq: {}, vis: {}, qAt: Date.now(), startAt: Date.now(), end: Date.now() + (+t.duration || 30) * 60000, practice: st === 'completed' };
+    EX.run = { testId: id, qs, secs, cur: 0, ans: {}, status: {}, tq: {}, vis: {}, ta: {}, qAt: Date.now(), startAt: Date.now(), end: Date.now() + (+t.duration || 30) * 60000, practice: st === 'completed' };
     EX.run.status[qs[0].id] = 'na'; EX.run.vis[qs[0].id] = 1;
     clearInterval(EX.timer); EX.timer = setInterval(() => Exam.tick(), 1000);
     Exam.render();
@@ -344,7 +344,7 @@ const Exam = {
     typesetMath(root);
   },
   /* adds the seconds since the last switch to the question on screen */
-  track() { const r = EX.run; if (!r) return; const q = r.qs[r.cur]; const now = Date.now(); r.tq[q.id] = (r.tq[q.id] || 0) + Math.max(0, now - r.qAt) / 1000; r.qAt = now; },
+  track() { const r = EX.run; if (!r) return; const q = r.qs[r.cur]; const now = Date.now(); r.tq[q.id] = (r.tq[q.id] || 0) + Math.max(0, now - r.qAt) / 1000; r.qAt = now; if (hasAns(r.ans[q.id])) r.ta[q.id] = Math.round((now - r.startAt) / 1000); },
   visit(i) { const r = EX.run; Exam.track(); r.cur = Math.max(0, Math.min(r.qs.length - 1, i)); const q = r.qs[r.cur]; if (!r.status[q.id]) r.status[q.id] = 'na'; r.vis[q.id] = (r.vis[q.id] || 0) + 1; $('#exam')?.classList.remove('pal-open'); Exam.render(); },
   section(k) { const r = EX.run; const s = r.secs[k]; if (!s) return; const sq = r.qs.slice(s.from, s.to + 1); const first = sq.findIndex(x => !hasAns(r.ans[x.id])); Exam.visit(s.from + Math.max(0, first)); },
   pick(j) { const r = EX.run; const q = r.qs[r.cur]; if (isNum(q)) return; let s = r.ans[q.id] || []; s = q.type === 'multi' ? (s.includes(j) ? s.filter(x => x !== j) : [...s, j]) : [j]; r.ans[q.id] = s; Exam.render(); },
@@ -378,7 +378,7 @@ const Exam = {
     const ev = evaluate(r.qs, r.ans, mc, mw, mwn);
     const tq = {}; for (const q of r.qs) { const s = Math.round(r.tq[q.id] || 0); if (s) tq[q.id] = s; }
     const subj = {}; if (r.secs.length > 1) for (const s of r.secs) { const sq = r.qs.slice(s.from, s.to + 1); const e = evaluate(sq, r.ans, mc, mw, mwn); subj[s.name || 'Other'] = { c: e.correct, w: e.wrong, s: e.skipped, score: e.score, max: e.max, t: sq.reduce((n, q) => n + (tq[q.id] || 0), 0) }; }
-    const attempt = { id: genId(), kind: 'test', refId: r.testId, title: t.title, subject: t.subject, seriesId: t.seriesId || '', ...ev, time: Math.min((Date.now() - r.startAt) / 1000, (+t.duration || 30) * 60) | 0, at: nowISO(), answers: r.ans, tq, ...(Object.keys(subj).length ? { subj } : {}), practice: !!r.practice };
+    const attempt = { id: genId(), kind: 'test', refId: r.testId, title: t.title, subject: t.subject, seriesId: t.seriesId || '', ...ev, time: Math.min((Date.now() - r.startAt) / 1000, (+t.duration || 30) * 60) | 0, at: nowISO(), answers: r.ans, tq, vis: r.vis, ta: r.ta, mk: r.qs.filter(q => ['mr', 'amr'].includes(r.status[q.id])).map(q => q.id), ...(Object.keys(subj).length ? { subj } : {}), practice: !!r.practice };
     Exam.close();
     if (force) toast('Time is up — your test was submitted automatically.', 'info');
     if (isRegistered()) {

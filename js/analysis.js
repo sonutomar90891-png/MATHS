@@ -104,6 +104,79 @@ function weakCard(list, scope, title, sub) {
 }
 
 /* full analysis page for a test attempt; who = { uid, name } when the teacher views a student */
+/* ===== full test report: overview, score potential, attempt types, time quality, difficulty, journey, question table ===== */
+const DIFF_NAME = d => { d = String(d || '').toLowerCase(); return /^(e|easy)/.test(d) ? 'Easy' : /^(m|med)/.test(d) ? 'Moderate' : /^(t|h|d)/.test(d) ? 'Tough' : ''; };
+function rptRows(D) {
+  const a = D.a, allot = D.ideal, mk = new Set(a.mk || []);
+  return D.rows.filter(r => r.o !== 'b').map(r => {
+    const visited = a.vis ? !!a.vis[r.q.id] : (D.hasTime ? r.t > 0 : true);
+    const marked = mk.has(r.q.id), att = r.o === 'c' || r.o === 'w';
+    const status = att ? (marked ? 'Answered & Marked' : 'Answered') : !visited ? 'Not Visited' : marked ? 'Marked for Review' : 'Not Answered';
+    let ev = '';
+    if (D.hasTime) { if (r.o === 'c' && r.t <= allot) ev = 'Perfect'; else if (r.o === 'w' && r.t < Math.min(40, allot * 0.35)) ev = 'Wasted'; else if (att && r.t > allot) ev = 'Overtime'; else if (r.o === 's' && r.t > allot) ev = 'Confused'; }
+    const pen = isNum(r.q) ? D.mwn : D.mw;
+    return { ...r, visited, marked, status, ev, visits: a.vis ? (a.vis[r.q.id] || 0) : null, difficulty: DIFF_NAME(r.q.difficulty), painful: r.o !== 'c' && D.hasTime && r.t > allot * 2, sec: isNum(r.q) ? 'Numerical' : 'Single correct', lossIfWrong: D.mc + pen };
+  });
+}
+const rptBySubj = (D, R) => D.subjects.map(s => ({ s, list: R.filter(r => r.subj === s.name || (D.subjects.length === 1)) }));
+function rptOverview(D, R) {
+  const t = D.total, a = D.a; const lost = R.filter(r => r.o === 'w').reduce((x, r) => x + r.lossIfWrong - D.mc, 0);
+  const positive = R.filter(r => r.o === 'c').length * D.mc, nv = R.filter(r => !r.visited).length;
+  const kp = (v, l) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+  const rows = [{ name: 'Overall', s: t, nv }, ...D.subjects.map(s => ({ name: s.name, s, nv: R.filter(r => r.subj === s.name && !r.visited).length }))];
+  return `<section id="an-over" class="mt32"><h3 class="mb16">Overview</h3>
+    <div class="kpis kpis-5">${kp(`${t.att} / ${t.n}`, 'Questions attempted')}${kp(t.att ? t.acc + '%' : '—', 'Accuracy')}${kp(`${positive} / ${t.max}`, 'Positive score')}${kp(`${lost}`, 'Marks lost')}${kp(fmtDur(a.time), 'Time taken')}</div>
+    <div class="card mt16"><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Subject</th><th>Score</th><th>Correct</th><th>Wrong</th><th>Not answered</th><th>Not visited</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${h(x.name)}</b></td><td><b>${x.s.score}</b> / ${x.s.max}</td><td class="ok">${x.s.c}</td><td class="bad">${x.s.w}</td><td>${Math.max(0, x.s.s - x.nv)}</td><td>${D.hasTime || a.vis ? x.nv : '—'}</td></tr>`).join('')}</tbody></table></div></div></section>`;
+}
+function rptPotential(D, R) {
+  const wrongBy = list => list.filter(r => r.o === 'w').reduce((x, r) => x + r.lossIfWrong, 0);
+  if (!R.some(r => r.o === 'w')) return `<section id="an-pot" class="mt32"><h3 class="mb16">Score potential</h3><div class="notice ok">${icon('check', 18)}<div>No wrong answers in this attempt, so there is no score lost to errors. Your remaining gains come from the questions you left unanswered.</div></div></section>`;
+  const subs = D.subjects.map(s => ({ n: s.name, sc: s.score, mx: s.max, gain: wrongBy(R.filter(r => r.subj === s.name || D.subjects.length === 1)) }));
+  const tot = { n: 'Overall', sc: D.total.score, mx: D.total.max, gain: wrongBy(R) };
+  const steps = [0, 25, 50, 75, 100];
+  const bars = steps.map(p => { const v = Math.round(tot.sc + tot.gain * p / 100); return `<div class="pot-bar"><div class="pot-col"><i style="height:${Math.max(4, v / Math.max(1, tot.sc + tot.gain) * 100)}%"></i></div><b>${v}</b><small>${p ? p + '% fewer errors' : 'Actual'}</small></div>`; }).join('');
+  return `<section id="an-pot" class="mt32"><h3 class="mb16">Score potential</h3><div class="card card-pad"><p class="muted small mb16">What your score would be if some of your wrong answers had been right — this includes the negative marks you lost.</p><div class="pot-bars">${bars}</div>
+    <div class="table-wrap mt16" style="border:0"><table class="t"><thead><tr><th>Fewer errors</th>${subs.map(s => `<th>${h(s.n)}</th>`).join('')}${subs.length > 1 ? '<th>Overall</th>' : ''}</tr></thead><tbody>${steps.map(p => `<tr><td>${p ? p + '%' : 'Actual score'}</td>${subs.map(s => `<td>${Math.round(s.sc + s.gain * p / 100)} / ${s.mx}</td>`).join('')}${subs.length > 1 ? `<td><b>${Math.round(tot.sc + tot.gain * p / 100)} / ${tot.mx}</b></td>` : ''}</tr>`).join('')}</tbody></table></div></div></section>`;
+}
+function rptAttempt(D, R) {
+  if (!D.hasTime) return '';
+  const cnt = (list, k) => list.filter(r => r.ev === k).length; const defs = [['Perfect', 'ok', 'Correct, and solved within the time the paper allows per question.'], ['Wasted', 'bad', 'Wrong, and answered very quickly — a rushed guess.'], ['Overtime', 'warn', 'Answered, but took more than the allotted time.'], ['Confused', 'bad', 'Left unanswered after spending more than the allotted time.']];
+  const rows = [{ name: 'Overall', list: R }, ...D.subjects.map(s => ({ name: s.name, list: R.filter(r => r.subj === s.name) }))];
+  return `<section id="an-att" class="mt32"><h3 class="mb16">Attempt analysis</h3><div class="grid g4">${defs.map(([k, c, d]) => `<div class="card card-pad"><div class="flex between"><b>${k}</b><span class="badge ${c === 'ok' ? 'b-green' : c === 'bad' ? 'b-red' : 'b-amber'}">${cnt(R, k)}</span></div><p class="small muted mt8">${d}</p></div>`).join('')}</div>
+    <p class="small muted mt12">Allotted time per question for this paper: <b>${fmtDur(D.ideal)}</b> (paper length ÷ number of questions).</p>
+    <div class="card mt16"><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Subject</th>${defs.map(d => `<th>${d[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr><td><b>${h(x.name)}</b></td>${defs.map(d => `<td>${cnt(x.list, d[0])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></section>`;
+}
+function rptTime(D, R) {
+  if (!D.hasTime) return '';
+  const a = D.a, dur = (+D.t.duration || 180), step = 30; const wins = []; for (let m = 0; m < dur; m += step) wins.push([m, Math.min(dur, m + step)]);
+  const hasTa = !!a.ta;
+  const jr = hasTa ? wins.map(([x, y]) => { const l = R.filter(r => (r.o === 'c' || r.o === 'w') && a.ta[r.q.id] != null && a.ta[r.q.id] >= x * 60 && (a.ta[r.q.id] < y * 60 || y === dur)); const c = l.filter(r => r.o === 'c').length; return { x, y, c, w: l.length - c, n: l.length }; }) : [];
+  const rowsT = [{ name: 'Overall', list: R }, ...D.subjects.map(s => ({ name: s.name, list: R.filter(r => r.subj === s.name) }))];
+  const tm = (list, o) => list.filter(r => r.o === o).reduce((x, r) => x + r.t, 0);
+  const o = rowsT[0]; const tc = tm(o.list, 'c'), tw = tm(o.list, 'w'), ts = tm(o.list, 's'), tt = tc + tw + ts || 1;
+  return `<section id="an-qtime" class="mt32"><h3 class="mb16">Time breakdown</h3>
+    <div class="card"><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Subject</th><th>Time spent</th><th>Attempted</th><th>Accuracy</th></tr></thead><tbody>${rowsT.map(x => { const at = x.list.filter(r => r.o === 'c' || r.o === 'w'); return `<tr><td><b>${h(x.name)}</b></td><td>${fmtDur(x.list.reduce((s, r) => s + r.t, 0))}</td><td>${at.length} / ${x.list.length}</td><td>${at.length ? pct(at.filter(r => r.o === 'c').length, at.length) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table></div></div>
+    ${hasTa ? `<div class="card mt16"><div class="card-hd"><h3>Time journey</h3></div><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Window</th><th>Correct</th><th>Incorrect</th><th>Total</th><th>Accuracy</th></tr></thead><tbody>${jr.map(w => `<tr><td>${w.x}–${w.y} min</td><td class="ok">${w.c}</td><td class="bad">${w.w}</td><td>${w.n}</td><td>${w.n ? pct(w.c, w.n) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="card card-pad mt16"><h4 class="mb12">Quality of time spent</h4>${stackBar(Math.round(tc), Math.round(tw), Math.round(ts))}<div class="flex wrap mt12" style="gap:18px"><span class="small"><i class="ldot" style="background:${OUT_COLOR.c}"></i> On correct answers <b>${fmtDur(tc)}</b> (${pct(tc, tt)}%)</span><span class="small"><i class="ldot" style="background:${OUT_COLOR.w}"></i> On wrong answers <b>${fmtDur(tw)}</b> (${pct(tw, tt)}%)</span><span class="small"><i class="ldot" style="background:${OUT_COLOR.s}"></i> On unanswered <b>${fmtDur(ts)}</b> (${pct(ts, tt)}%)</span></div>
+      <div class="table-wrap mt16" style="border:0"><table class="t"><thead><tr><th>Subject</th><th>Correct</th><th>Incorrect</th><th>Unanswered</th></tr></thead><tbody>${rowsT.slice(1).map(x => `<tr><td><b>${h(x.name)}</b></td><td>${fmtDur(tm(x.list, 'c'))}</td><td>${fmtDur(tm(x.list, 'w'))}</td><td>${fmtDur(tm(x.list, 's'))}</td></tr>`).join('')}</tbody></table></div></div></section>`;
+}
+function rptDifficulty(D, R) {
+  if (!R.some(r => r.difficulty)) return '';
+  const lv = ['Easy', 'Moderate', 'Tough']; const blk = (name, list) => `<tr class="grp"><td colspan="5"><b>${h(name)}</b></td></tr>${lv.map(d => { const l = list.filter(r => r.difficulty === d); if (!l.length) return ''; const c = l.filter(r => r.o === 'c').length, w = l.filter(r => r.o === 'w').length; return `<tr><td>${d}</td><td class="ok">${c} / ${l.length}</td><td class="bad">${w} / ${l.length}</td><td>${l.length - c - w} / ${l.length}</td><td>${pct(c, l.length)}%</td></tr>`; }).join('')}`;
+  return `<section id="an-diff" class="mt32"><h3 class="mb16">Difficulty analysis</h3><p class="muted small mb12">Get the easy and moderate questions right first — they decide most of your score.</p><div class="card"><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Difficulty</th><th>Correct</th><th>Wrong</th><th>Not attempted</th><th>Accuracy</th></tr></thead><tbody>${blk('Overall', R)}${D.subjects.length > 1 ? D.subjects.map(s => blk(s.name, R.filter(r => r.subj === s.name))).join('') : ''}</tbody></table></div></div></section>`;
+}
+function rptGrid(D, R) {
+  const cls = r => r.o === 'c' ? 'c' : r.o === 'w' ? 'w' : !r.visited ? 'nv' : 'na';
+  const grp = (title, list) => list.length ? `<div class="mt12"><small class="muted">${title}</small><div class="flex wrap mt8" style="gap:6px">${list.map(r => `<button class="qchip ${cls(r)} ${r.marked ? 'mk' : ''} ${r.painful ? 'pn' : ''}" data-act="an-q" data-i="${r.i}" title="${h(r.status)}${D.hasTime ? ' · ' + fmtDur(r.t) : ''}${r.visits ? ' · opened ' + r.visits + '×' : ''}">${r.no}${r.visits > 1 ? `<small>×${r.visits}</small>` : ''}</button>`).join('')}</div></div>` : '';
+  return `<section id="an-grid" class="mt32"><h3 class="mb16">Question by question</h3><div class="flex wrap mb12" style="gap:14px"><span class="small"><i class="ldot" style="background:${OUT_COLOR.c}"></i> Correct</span><span class="small"><i class="ldot" style="background:${OUT_COLOR.w}"></i> Wrong</span><span class="small"><i class="ldot" style="background:var(--border-2)"></i> Not answered</span><span class="small"><i class="ldot" style="background:var(--surface);border:1.5px dashed var(--muted)"></i> Not visited</span><span class="small"><i class="ldot" style="background:#7c4dff"></i> Marked for review</span><span class="small"><i class="ldot" style="background:#ff8a00"></i> Painful (over twice the allotted time, not correct)</span></div>
+    <div class="card card-pad">${D.subjects.map(s => { const l = R.filter(r => r.subj === s.name || D.subjects.length === 1); return `<h4 class="${s === D.subjects[0] ? '' : 'mt24'}">${h(s.name)}</h4>${grp('Single correct', l.filter(r => !isNum(r.q)))}${grp('Numerical', l.filter(r => isNum(r.q)))}`; }).join('')}<p class="small muted mt16">The small ×N on a question is how many times you opened it.</p></div></section>`;
+}
+function rptTable(D, R) {
+  const evc = { Perfect: 'b-green', Wasted: 'b-red', Overtime: 'b-amber', Confused: 'b-red' };
+  return `<section id="an-all" class="mt32"><h3 class="mb16">Complete overview</h3><div class="card"><div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Q</th><th>Subject</th><th>Chapter › topic</th>${R.some(r => r.difficulty) ? '<th>Difficulty</th>' : ''}<th>Time</th><th>Status</th><th>Result</th>${D.hasTime ? '<th>Evaluation</th>' : ''}</tr></thead><tbody>${R.map(r => `<tr><td><button class="link" data-act="an-q" data-i="${r.i}">${r.no}</button></td><td class="small">${h(r.subj)}</td><td class="small">${h(r.ch || '—')}${r.tp ? ' › ' + h(r.tp) : ''}</td>${R.some(x => x.difficulty) ? `<td class="small">${r.difficulty || '—'}</td>` : ''}<td style="white-space:nowrap">${D.hasTime ? fmtDur(r.t) : '—'}</td><td class="small">${r.status}</td><td>${r.o === 'c' ? '<span class="badge b-green">Correct</span>' : r.o === 'w' ? '<span class="badge b-red">Wrong</span>' : '<span class="muted">—</span>'}</td>${D.hasTime ? `<td>${r.ev ? `<span class="badge ${evc[r.ev]}">${r.ev}</span>` : '<span class="muted">—</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div></div></section>`;
+}
+function anReport(D) { const R = rptRows(D); return rptOverview(D, R) + rptPotential(D, R) + rptAttempt(D, R) + rptTime(D, R) + rptDifficulty(D, R) + rptGrid(D, R) + rptTable(D, R); }
+
 function anPage(t, a, who) {
   const D = anData(t, a); const me = !who; const uid = who ? who.uid : S.uid;
   const rk = !a.practice ? rankFor(t.id, uid) : null;
@@ -111,13 +184,14 @@ function anPage(t, a, who) {
   const all = me ? topicMastery(myAttempts()) : []; AN.weakAll = weakOf(all.filter(x => x.n >= 2));
   const testsDone = me ? myAttempts('test').filter(x => byId('tests', x.refId)).length : 0;
   const extra = `<div class="flex wrap mt16">${rk ? `<span class="badge b-gold">${icon('trophy', 12)} Rank ${rk.rank} of ${rk.of}</span><span class="badge b-royal">Percentile ${rk.percentile}</span>${rk.of > 1 ? `<span class="badge">Class average ${rk.avg.toFixed(1)} · Topper ${rk.topper.score}</span>` : ''}` : a.practice ? '<span class="badge">Practice attempt — not ranked</span>' : ''}</div>`;
-  const nav = [['an-sub', 'Subjects'], ['an-time', 'Time'], ['an-top', 'Chapters & sub-topics'], ['an-sol', 'Solutions']];
+  const nav = [['an-over', 'Overview'], ['an-pot', 'Score potential'], ['an-att', 'Attempts'], ['an-qtime', 'Time'], ['an-grid', 'Questions'], ['an-sub', 'Subjects'], ['an-top', 'Chapters'], ['an-sol', 'Solutions']];
   const tlist = D.rows.slice().sort((x, y) => y.t - x.t).slice(0, 8);
   const sol = reviewList(D.rows.map(r => r.q), a.answers || {}, 'test', t.id, (q, i) => { const r = D.rows[i]; return `<div class="an-meta">${r.subj ? `<span>${h(r.subj)}</span>` : ''}${r.ch ? `<span>${h(r.ch)}${r.tp ? ' › ' + h(r.tp) : ''}</span>` : ''}${D.hasTime ? `<span>${icon('clock', 12)} ${who ? 'Time' : 'Your time'}: <b>${fmtDur(r.t)}</b></span>` : ''}${r.clsRight != null && D.peers.length > 1 ? `<span>Class: <b>${r.clsRight}%</b> right${r.clsTime ? ` · avg ${fmtDur(r.clsTime)}` : ''}</span>` : ''}<span>Marks: <b class="${r.marks > 0 ? 'ok' : r.marks < 0 ? 'bad' : ''}">${r.marks > 0 ? '+' : ''}${r.marks}</b></span></div>`; });
   return pageHead((who ? h(who.name) + ' — ' : '') + 'Analysis: ' + t.title, fmtDT(a.at), who ? [['Admin', 'admin'], ['Test analysis', 'admin-analysis'], [who.name]] : [['Results', 'results'], ['Analysis']]) + `<div class="container page-body"><div class="an-page">
     ${resultHero(a, 'Score', extra)}
     <nav class="an-nav" aria-label="Analysis sections">${nav.map(([id, l]) => `<button data-act="an-go" data-id="${id}">${l}</button>`).join('')}</nav>
     ${anInsights(D) ? `<div class="card card-pad mt24"><h3 style="font-size:18px">Key takeaways</h3>${anInsights(D)}</div>` : ''}
+    ${anReport(D)}
     <section id="an-sub" class="mt32"><h3 class="mb16">Subject-wise performance</h3><div class="grid ${D.subjects.length >= 3 ? 'g3' : D.subjects.length === 2 ? 'g2' : ''}">${D.subjects.map(s => anSubjectCard(s, D)).join('')}</div></section>
     <section id="an-time" class="mt32"><h3 class="mb16">Time analysis</h3>${D.hasTime ? `
       <div class="grid g4">${[['clock', fmtDur(a.time), 'Total time used', `of ${t.duration} min`], ['target', fmtDur(D.total.att ? D.rows.filter(r => r.o === 'c' || r.o === 'w').reduce((s, r) => s + r.t, 0) / D.total.att : 0), 'Avg per attempted question', 'Paper pace ' + fmtDur(D.ideal)], ['x', fmtDur(D.rows.filter(r => r.o === 'w').reduce((s, r) => s + r.t, 0)), 'Time on wrong answers', D.total.w + ' questions'], ['alert', fmtDur(D.rows.filter(r => r.o === 's').reduce((s, r) => s + r.t, 0)), 'Time on unanswered', D.total.s + ' questions']].map(([ic, v, l, s2]) => `<div class="card mini-stat"><div class="ic" style="background:var(--royal-50);color:var(--royal)">${icon(ic, 20)}</div><div><b>${v}</b><span>${l}</span><div class="small muted">${s2}</div></div></div>`).join('')}</div>
