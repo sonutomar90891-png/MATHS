@@ -234,7 +234,7 @@ function legal(title, secs) { return pageHead(title, 'Last updated ' + fmtDate(s
 function notFound(what = 'Page') { return pageHead(what + ' not found', '', [[what]]) + `<div class="container page-body">${!ready('courses', 'lectures') ? skeletonGrid(3) : emptyState('compass', `This ${what.toLowerCase()} doesn't exist`, 'It may have been removed or the link is incorrect.', `<a href="#home" class="btn btn-primary">Back to home</a>`)}</div>`; }
 
 function playerHTML(l) {
-  const yid = l.videoType === 'youtube' ? ytId(l.videoUrl) : '';
+  const yid = (l.videoType === 'youtube' || !l.videoType || l.videoType === 'none') ? ytId(l.videoUrl) : '';
   if (l.videoType === 'upload' && l.assetId) return `<div class="player"><video id="lec-video" controls preload="metadata" src="/_blob/${h(l.assetId)}" controlslist="nodownload"></video></div>`;
   if (yid) return `<div class="player" id="yt-player" data-yid="${h(yid)}"><div class="player-ph"><button class="pbtn" data-act="yt-play" aria-label="Play">${icon('play', 30)}</button><b style="font-size:18px;max-width:560px">${h(l.title)}</b><p>Streams from YouTube.</p></div></div><p class="small muted mt8">Video not loading? <a class="link" href="https://www.youtube.com/watch?v=${h(yid)}" target="_blank" rel="noopener">Watch on YouTube ${icon('external', 13)}</a></p>`;
   const link = l.videoType === 'link' ? safeUrl(l.videoUrl) : '';

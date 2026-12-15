@@ -90,6 +90,7 @@ function openEditor(col, id) {
     try {
       const data = readFields(sc.fields, form, cur || {});
       if (col === 'materials') { data.fileName = cur.fileName || ''; data.size = cur.size || 0; if (data.linkUrl && !safeUrl(data.linkUrl)) throw new Error('The link must start with https://'); if (!data.assetId && !data.content && !data.linkUrl) throw new Error('Add a Google Drive link, upload a PDF, or write the notes.'); }
+      if (col === 'lectures' && (!data.videoType || data.videoType === 'none') && ytId(data.videoUrl)) data.videoType = 'youtube';
       if (col === 'lectures' && data.videoType === 'youtube' && !ytId(data.videoUrl)) throw new Error('That doesn\'t look like a YouTube link.');
       if (col === 'lectures' && data.videoType === 'link' && !safeUrl(data.videoUrl)) throw new Error('Hosting links must start with https://');
       if (col === 'lectures' && data.videoType === 'upload' && !data.assetId) throw new Error('Upload the video file first.');
